@@ -16,6 +16,6 @@ data:
   AWS_URL: "https://svc.unpad.ac.id/minio/prod-suaraunpad-ppl-storage"
   STORAGE_ROOT_FOLDER: ""
 
-  # Email/NPM PAuS (pisahkan koma) yang dibuatkan akun ADMIN saat login PERTAMA.
-  # Orang yang sudah punya akun (mis. akun mahasiswa) tetap memakai akun & role lamanya.
-  ADMIN_IDENTIFIERS: ""
+  # Email/NPM PAuS (pisahkan koma) yang jadi ADMIN saat login berikutnya. Akun baru dibuat
+  # sebagai ADMIN; akun lama (mis. mahasiswa yang sudah pernah login) dinaikkan jadi ADMIN.
+  ADMIN_IDENTIFIERS: "140810230041,140810230075"

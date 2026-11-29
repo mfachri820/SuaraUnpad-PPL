@@ -108,7 +108,7 @@ Secret diisi di **Settings > CI/CD > Variables** (Masked, scope per environment)
 
 **Login** memakai PAuS (SSO Unpad): tombol *Masuk dengan PAuS* → `/api/auth/paus/redirect` → PAuS →
 `/api/auth/paus/callback`. Mahasiswa FMIPA (NPM berawalan `14`) yang baru pertama login langsung dibuatkan akun; program studi
-diambil dari 2 digit kode prodi setelah `14` (lihat `lib/fmipa.ts`). Email/NPM di `ADMIN_IDENTIFIERS` otomatis menjadi admin.
+diambil dari 2 digit kode prodi setelah `14` (lihat `lib/fmipa.ts`). Email/NPM di `ADMIN_IDENTIFIERS` otomatis menjadi admin saat login, termasuk akun yang sudah ada (role-nya dinaikkan; menghapus dari daftar tidak menurunkan role).
 
 **Upload gambar** disimpan di MinIO (S3) lewat `@aws-sdk/client-s3`; URL publik dibentuk dari `AWS_URL`.
 

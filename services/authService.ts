@@ -120,6 +120,21 @@ async function createStudentFromPaus(profile: PausProfile & { npm: string; name:
   }
 }
 
+// Akun lama (mis. mahasiswa yang sudah pernah login) yang kemudian dimasukkan ke ADMIN_IDENTIFIERS
+// dinaikkan jadi ADMIN saat login berikutnya. Profil mahasiswanya tetap disimpan.
+async function promoteToAdmin(userId: string, fullName: string) {
+  getJwtSecret();
+  const [admin] = await prisma.$transaction([
+    prisma.user.update({ where: { id: userId }, data: { role: 'ADMIN', isVerified: true }, select: sessionSelect }),
+    prisma.adminProfile.upsert({
+      where: { userId },
+      create: { userId, fullName, department: FMIPA_FACULTY },
+      update: {}
+    })
+  ]);
+  return admin;
+}
+
 export const authService = {
   /**
    * Login email + password. HANYA untuk development lokal & test otomatis
@@ -138,7 +153,7 @@ export const authService = {
 
   /**
    * Dipanggil setelah profil PAuS berhasil diambil. Aturan masuk:
-   * 1. Email/NPM di ADMIN_IDENTIFIERS -> admin (akun lama dipakai, atau dibuat sebagai ADMIN).
+   * 1. Email/NPM di ADMIN_IDENTIFIERS -> admin (akun lama dinaikkan jadi ADMIN, atau dibuat baru).
    * 2. Punya NPM -> WAJIB NPM FMIPA (14xx) dengan kode prodi yang dikenal; selain itu ditolak,
    *    termasuk bila kebetulan sudah ada akun lama. Akun dicocokkan lewat NPM, akun baru dibuat
    *    otomatis dengan prodi dari NPM.
@@ -151,7 +166,8 @@ export const authService = {
 
     if (isAdminIdentity(profile)) {
       const existingAdmin = (profile.npm && (await findStudentByNpm(profile.npm))) || (await findUserByEmail(profile.email));
-      if (existingAdmin) return toSession(existingAdmin);
+      if (existingAdmin?.role === 'ADMIN') return toSession(existingAdmin);
+      if (existingAdmin) return toSession(await promoteToAdmin(existingAdmin.id, profile.name));
 
       const admin = await prisma.user.create({
         data: {

@@ -5,7 +5,7 @@ vi.mock('@/lib/prisma', () => ({
     user: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
     studentProfile: { findUnique: vi.fn(), update: vi.fn() },
     lecturerProfile: { update: vi.fn() },
-    adminProfile: { update: vi.fn() },
+    adminProfile: { update: vi.fn(), upsert: vi.fn() },
     $transaction: vi.fn()
   }
 }));
@@ -182,6 +182,37 @@ describe('Suara MIPA: login PAuS (authService.loginWithPaus)', () => {
 
     expect(session.user.id).toBe('a-lama');
     expect(db.user.create).not.toHaveBeenCalled();
+  });
+
+  it('akun mahasiswa lama yang NPM-nya ada di ADMIN_IDENTIFIERS dinaikkan jadi ADMIN saat login', async () => {
+    process.env.ADMIN_IDENTIFIERS = FMIPA_NPM;
+    db.studentProfile.findUnique.mockResolvedValue({
+      user: { id: 'u-lama', email: 'mhs@mail.unpad.ac.id', role: 'STUDENT', isVerified: true }
+    } as never);
+    db.user.update.mockReturnValue('update' as never);
+    db.adminProfile.upsert.mockReturnValue('upsert' as never);
+    db.$transaction.mockResolvedValue([{ id: 'u-lama', email: 'mhs@mail.unpad.ac.id', role: 'ADMIN', isVerified: true }, {}] as never);
+
+    const session = await authService.loginWithPaus({ npm: FMIPA_NPM, name: 'Mhs Admin', email: 'mhs@mail.unpad.ac.id' });
+
+    expect(session.user).toMatchObject({ id: 'u-lama', role: 'ADMIN' });
+    expect(db.user.update).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'u-lama' }, data: { role: 'ADMIN', isVerified: true } })
+    );
+    expect(db.adminProfile.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { userId: 'u-lama' }, create: { userId: 'u-lama', fullName: 'Mhs Admin', department: 'FMIPA' } })
+    );
+    expect(db.$transaction).toHaveBeenCalledWith(['update', 'upsert']);
+    expect(db.user.create).not.toHaveBeenCalled();
+  });
+
+  it('akun ADMIN yang sudah ada tidak ditulis ulang', async () => {
+    process.env.ADMIN_IDENTIFIERS = 'admin@unpad.ac.id';
+    db.user.findUnique.mockResolvedValue({ id: 'a-lama', email: 'admin@unpad.ac.id', role: 'ADMIN', isVerified: true } as never);
+
+    await authService.loginWithPaus({ npm: null, name: 'Admin', email: 'admin@unpad.ac.id' });
+
+    expect(db.$transaction).not.toHaveBeenCalled();
   });
 
   it('membuat akun ADMIN untuk email di ADMIN_IDENTIFIERS', async () => {
