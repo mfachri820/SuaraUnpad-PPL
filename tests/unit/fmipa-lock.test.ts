@@ -116,10 +116,40 @@ describe('Suara MIPA: login PAuS (authService.loginWithPaus)', () => {
     ).rejects.toMatchObject({ code: 'not_fmipa', status: 403 });
   });
 
-  it('menolak akun tanpa NPM yang belum terdaftar', async () => {
+  it('menolak akun tanpa NPM yang emailnya bukan @unpad.ac.id', async () => {
+    for (const email of ['mhs@mail.unpad.ac.id', 'orang@gmail.com', 'palsu@unpad.ac.id.evil.com', null]) {
+      await expect(
+        authService.loginWithPaus({ npm: null, name: 'Tanpa NPM', email })
+      ).rejects.toMatchObject({ code: 'not_registered' });
+    }
+    expect(db.user.create).not.toHaveBeenCalled();
+  });
+
+  it('email @unpad.ac.id tanpa akun otomatis dibuatkan akun DOSEN', async () => {
+    db.user.create.mockResolvedValue({ id: 'd-baru', email: 'dosen.baru@unpad.ac.id', role: 'LECTURER', isVerified: true } as never);
+
+    const session = await authService.loginWithPaus({ npm: null, name: 'Dr. Dosen Baru', email: 'Dosen.Baru@UNPAD.ac.id' });
+
+    expect(session.user).toMatchObject({ id: 'd-baru', role: 'LECTURER' });
+    expect(db.user.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: {
+          email: 'dosen.baru@unpad.ac.id',
+          role: 'LECTURER',
+          isVerified: true,
+          lecturerProfile: { create: { fullName: 'Dr. Dosen Baru', faculty: 'FMIPA' } }
+        }
+      })
+    );
+  });
+
+  it('email @unpad.ac.id milik akun mahasiswa tidak diubah menjadi dosen', async () => {
+    db.user.findUnique.mockResolvedValue({ id: 's-1', email: 'x@unpad.ac.id', role: 'STUDENT', isVerified: true } as never);
+
     await expect(
-      authService.loginWithPaus({ npm: null, name: 'Dosen', email: 'dosen@unpad.ac.id' })
-    ).rejects.toMatchObject({ code: 'not_registered' });
+      authService.loginWithPaus({ npm: null, name: 'X', email: 'x@unpad.ac.id' })
+    ).rejects.toMatchObject({ code: 'account_conflict', status: 409 });
+    expect(db.user.create).not.toHaveBeenCalled();
   });
 
   it('tidak membuat akun jika JWT_SECRET terlalu pendek', async () => {
@@ -163,7 +193,7 @@ describe('Suara MIPA: login PAuS (authService.loginWithPaus)', () => {
     ).rejects.toMatchObject({ code: 'account_conflict', status: 409 });
   });
 
-  it('akun tanpa NPM boleh masuk hanya jika emailnya terdaftar sebagai dosen/admin', async () => {
+  it('akun dosen/admin yang sudah terdaftar dipakai apa adanya', async () => {
     db.user.findUnique.mockResolvedValueOnce({ id: 'd-1', email: 'dosen@unpad.ac.id', role: 'LECTURER', isVerified: true } as never);
     const lecturer = await authService.loginWithPaus({ npm: null, name: 'Dosen', email: 'dosen@unpad.ac.id' });
     expect(lecturer.user.id).toBe('d-1');

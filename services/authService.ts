@@ -51,6 +51,13 @@ function parseAdminIdentifiers() {
   );
 }
 
+// Email dosen/staf Unpad. Mahasiswa memakai subdomain @mail.unpad.ac.id, jadi tidak ikut cocok.
+const LECTURER_EMAIL_DOMAIN = '@unpad.ac.id';
+
+export function isLecturerEmail(email: string | null) {
+  return !!email && email.toLowerCase().endsWith(LECTURER_EMAIL_DOMAIN);
+}
+
 function isAdminIdentity(profile: PausProfile) {
   const admins = parseAdminIdentifiers();
   return [profile.email, profile.npm].some((value) => value && admins.has(value.toLowerCase()));
@@ -120,6 +127,30 @@ async function createStudentFromPaus(profile: PausProfile & { npm: string; name:
   }
 }
 
+async function createLecturerFromPaus(email: string, fullName: string) {
+  getJwtSecret();
+
+  try {
+    return await prisma.user.create({
+      data: {
+        email: email.toLowerCase(),
+        role: 'LECTURER',
+        isVerified: true,
+        lecturerProfile: { create: { fullName, faculty: FMIPA_FACULTY } }
+      },
+      select: sessionSelect
+    });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      // Dua tab menyelesaikan login bersamaan: akun dosen ini baru saja dibuat request lain.
+      const sameEmail = await findUserByEmail(email);
+      if (sameEmail && sameEmail.role !== 'STUDENT') return sameEmail;
+      throw new AuthFlowError('Email akun PAuS ini sudah dipakai akun lain.', 'account_conflict', 409);
+    }
+    throw error;
+  }
+}
+
 // Akun lama (mis. mahasiswa yang sudah pernah login) yang kemudian dimasukkan ke ADMIN_IDENTIFIERS
 // dinaikkan jadi ADMIN saat login berikutnya. Profil mahasiswanya tetap disimpan.
 async function promoteToAdmin(userId: string, fullName: string) {
@@ -157,7 +188,8 @@ export const authService = {
    * 2. Punya NPM -> WAJIB NPM FMIPA (14xx) dengan kode prodi yang dikenal; selain itu ditolak,
    *    termasuk bila kebetulan sudah ada akun lama. Akun dicocokkan lewat NPM, akun baru dibuat
    *    otomatis dengan prodi dari NPM.
-   * 3. Tanpa NPM (dosen/staf) -> hanya boleh bila emailnya sudah terdaftar sebagai DOSEN/ADMIN.
+   * 3. Tanpa NPM (dosen/staf) -> akun DOSEN/ADMIN yang sudah terdaftar dipakai; selain itu email
+   *    berakhiran @unpad.ac.id otomatis dibuatkan akun DOSEN. Email lain ditolak.
    */
   async loginWithPaus(profile: PausProfile): Promise<PausSession> {
     if (!profile.name) {
@@ -205,8 +237,14 @@ export const authService = {
     const staff = await findUserByEmail(profile.email);
     if (staff && staff.role !== 'STUDENT') return toSession(staff);
 
+    if (isLecturerEmail(profile.email)) {
+      // Akun mahasiswa dengan email yang sama tidak diubah diam-diam menjadi dosen.
+      if (staff) throw new AuthFlowError('Email akun PAuS ini sudah dipakai akun lain.', 'account_conflict', 409);
+      return toSession(await createLecturerFromPaus(profile.email as string, profile.name));
+    }
+
     throw new AuthFlowError(
-      'Akun PAuS ini tidak memiliki NPM. Akun dosen/staf perlu didaftarkan oleh admin.',
+      'Akun PAuS tanpa NPM hanya bisa masuk dengan email dosen @unpad.ac.id.',
       'not_registered',
       403
     );
