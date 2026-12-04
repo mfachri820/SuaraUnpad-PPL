@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import type { FlagReason, NotificationType, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { resolveSeedScale, seedGeneratedContent } from "./seed-generated";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -25,15 +26,33 @@ type SeedAccount = {
   major?: string;
   employeeId?: string;
   department?: string;
+  /** Nomor HP ternormalisasi (62...). Sengaja dikosongkan di sebagian akun untuk menguji tampilan tanpa HP. */
+  phone?: string;
 };
 
+// NPM mengikuti format asli 12 digit: 14 (FMIPA) + kode prodi + 10 + angkatan + urut (lib/fmipa.ts).
+// Nomor HP fiktif dengan pola 0812-0000-xxxx.
 const SEED_ACCOUNTS: SeedAccount[] = [
-  { key: "admin", email: "admin@unpad.ac.id", role: "ADMIN", isVerified: true, fullName: "Admin Suara MIPA", department: "Kemahasiswaan FMIPA" },
-  { key: "dosen", email: "dosen@unpad.ac.id", role: "LECTURER", isVerified: true, fullName: "Dr. Rina Kartika", employeeId: "NIP-198501012010", department: "FMIPA" },
-  { key: "budi", email: "budi@mail.unpad.ac.id", role: "STUDENT", isVerified: true, fullName: "Budi Santoso", studentId: "1408102201", major: "Teknik Informatika" },
-  { key: "siti", email: "siti@mail.unpad.ac.id", role: "STUDENT", isVerified: true, fullName: "Siti Rahmawati", studentId: "1401102202", major: "Matematika" },
-  { key: "andi", email: "andi@mail.unpad.ac.id", role: "STUDENT", isVerified: true, fullName: "Andi Pratama", studentId: "1403102203", major: "Fisika" },
-  { key: "belum", email: "belumverif@mail.unpad.ac.id", role: "STUDENT", isVerified: false, fullName: "Mahasiswa Belum Verifikasi", studentId: "1406102204", major: "Statistika" }
+  { key: "admin", email: "admin@unpad.ac.id", role: "ADMIN", isVerified: true, fullName: "Admin Suara MIPA", department: "Kemahasiswaan FMIPA", phone: "6281200000001" },
+  { key: "dosen", email: "dosen@unpad.ac.id", role: "LECTURER", isVerified: true, fullName: "Dr. Rina Kartika", employeeId: "NIP-198501012010", department: "FMIPA", phone: "6281200000002" },
+  { key: "dosen2", email: "hendra.wijaya@unpad.ac.id", role: "LECTURER", isVerified: true, fullName: "Prof. Hendra Wijaya", employeeId: "NIP-197803152005", department: "FMIPA" },
+  { key: "budi", email: "budi@mail.unpad.ac.id", role: "STUDENT", isVerified: true, fullName: "Budi Santoso", studentId: "140810220001", major: "Teknik Informatika", phone: "6281200000101" },
+  { key: "siti", email: "siti@mail.unpad.ac.id", role: "STUDENT", isVerified: true, fullName: "Siti Rahmawati", studentId: "140110220002", major: "Matematika", phone: "6281200000102" },
+  { key: "andi", email: "andi@mail.unpad.ac.id", role: "STUDENT", isVerified: true, fullName: "Andi Pratama", studentId: "140310220003", major: "Fisika" },
+  { key: "belum", email: "belumverif@mail.unpad.ac.id", role: "STUDENT", isVerified: false, fullName: "Mahasiswa Belum Verifikasi", studentId: "140610220004", major: "Statistika" },
+  { key: "dewi", email: "dewi.lestari@mail.unpad.ac.id", role: "STUDENT", isVerified: true, fullName: "Dewi Lestari", studentId: "140210230011", major: "Kimia", phone: "6281200000111" },
+  { key: "rizky", email: "rizky.ramadhan@mail.unpad.ac.id", role: "STUDENT", isVerified: true, fullName: "Rizky Ramadhan", studentId: "140410230012", major: "Biologi", phone: "6281200000112" },
+  { key: "nadia", email: "nadia.putri@mail.unpad.ac.id", role: "STUDENT", isVerified: true, fullName: "Nadia Putri", studentId: "140610230013", major: "Statistika", phone: "6281200000113" },
+  { key: "fajar", email: "fajar.nugraha@mail.unpad.ac.id", role: "STUDENT", isVerified: true, fullName: "Fajar Nugraha", studentId: "140710230014", major: "Geofisika" },
+  { key: "anisa", email: "anisa.fitri@mail.unpad.ac.id", role: "STUDENT", isVerified: true, fullName: "Anisa Fitri", studentId: "140910230015", major: "Teknik Elektro", phone: "6281200000115" },
+  { key: "yoga", email: "yoga.pratama@mail.unpad.ac.id", role: "STUDENT", isVerified: true, fullName: "Yoga Pratama", studentId: "141010230016", major: "Ilmu Aktuaria", phone: "6281200000116" },
+  { key: "intan", email: "intan.permata@mail.unpad.ac.id", role: "STUDENT", isVerified: true, fullName: "Intan Permata", studentId: "140810240017", major: "Teknik Informatika", phone: "6281200000117" },
+  { key: "galih", email: "galih.saputra@mail.unpad.ac.id", role: "STUDENT", isVerified: true, fullName: "Galih Saputra", studentId: "140110240018", major: "Matematika" },
+  { key: "maya", email: "maya.sari@mail.unpad.ac.id", role: "STUDENT", isVerified: true, fullName: "Maya Sari", studentId: "140210240019", major: "Kimia", phone: "6281200000119" },
+  { key: "reza", email: "reza.firmansyah@mail.unpad.ac.id", role: "STUDENT", isVerified: true, fullName: "Reza Firmansyah", studentId: "140310240020", major: "Fisika", phone: "6281200000120" },
+  { key: "putri", email: "putri.ayu@mail.unpad.ac.id", role: "STUDENT", isVerified: true, fullName: "Putri Ayu", studentId: "140410240021", major: "Biologi", phone: "6281200000121" },
+  { key: "dimas", email: "dimas.aditya@mail.unpad.ac.id", role: "STUDENT", isVerified: true, fullName: "Dimas Aditya", studentId: "140710240022", major: "Geofisika", phone: "6281200000122" },
+  { key: "salsa", email: "salsabila@mail.unpad.ac.id", role: "STUDENT", isVerified: true, fullName: "Salsabila Zahra", studentId: "141010240023", major: "Ilmu Aktuaria", phone: "6281200000123" }
 ];
 
 // Tidak ada password default: pakai SEED_PASSWORD, atau buat acak setiap kali seed dijalankan.
@@ -57,8 +76,9 @@ async function upsertAccounts(passwordHash: string) {
 
     const user = await prisma.user.upsert({
       where: { email: account.email },
-      update: {},
-      create: { email: account.email, role: account.role, isVerified: account.isVerified, passwordHash, ...profile },
+      // Nomor HP ikut diperbarui supaya database lama juga punya contoh kontak pelapor.
+      update: { phone: account.phone ?? null },
+      create: { email: account.email, role: account.role, isVerified: account.isVerified, passwordHash, phone: account.phone, ...profile },
       select: { id: true }
     });
     ids[account.key] = user.id;
@@ -323,6 +343,21 @@ async function main() {
   } else {
     await seedContent(ids);
     console.log("✔ Konten contoh dibuat (aspirasi, pengumuman, komentar, laporan konten, wacana, laporan fasilitas, notifikasi)");
+
+    const scale = resolveSeedScale();
+    const verified = SEED_ACCOUNTS.filter((a) => a.isVerified && a.role !== "ADMIN");
+    const generated = await seedGeneratedContent(
+      {
+        adminId: ids.admin,
+        memberIds: verified.map((a) => ids[a.key]),
+        studentIds: verified.filter((a) => a.role === "STUDENT").map((a) => ids[a.key])
+      },
+      scale
+    );
+    console.log(
+      `✔ Data tambahan (skala ${scale}x): ${generated.reports} laporan fasilitas, ${generated.posts} aspirasi, ` +
+        `${generated.comments} komentar, ${generated.policies} wacana, ${generated.votes} suara`
+    );
   }
 
   console.log("\nAkun untuk login:");
