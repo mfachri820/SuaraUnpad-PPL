@@ -14,6 +14,7 @@ import {
 } from "react-icons/fi";
 import Image from "next/image";
 import { toast } from "react-hot-toast";
+import { formatPhone, normalizePhone } from "@/lib/phone";
 
 // --- 1. DEFINISI INTERFACES (LINTER FRIENDLY) ---
 interface StudentProfile {
@@ -27,6 +28,7 @@ interface UserData {
   id: string;
   avatarUrl?: string;
   isVerified?: boolean;
+  phone?: string | null;
   studentProfile: StudentProfile;
 }
 
@@ -41,6 +43,7 @@ interface Report {
 
 interface EditProfileInputs {
   faculty: string;
+  phone: string;
 }
 
 export default function ProfilePage() {
@@ -56,9 +59,15 @@ export default function ProfilePage() {
   const [isUpdating, setIsUpdating] = useState(false);
 
   const router = useRouter();
-  const { register, handleSubmit, setValue } = useForm<EditProfileInputs>();
+  const {
+    register,
+    handleSubmit,
+    setValue,
+    formState: { errors }
+  } = useForm<EditProfileInputs>();
 
   const handleOpenEdit = () => {
+    setValue("phone", userData?.phone ? formatPhone(userData.phone) : "");
     setSelectedAvatarFile(null);
     setAvatarPreview(null);
     setIsEditing(true);
@@ -172,6 +181,8 @@ export default function ProfilePage() {
         avatarUrl = uploadResult.data?.url;
       }
 
+      const phone = data.phone.trim() === "" ? null : normalizePhone(data.phone);
+
       const res = await fetch("/api/auth/me", {
         method: "PATCH",
         headers: {
@@ -180,7 +191,8 @@ export default function ProfilePage() {
         },
         body: JSON.stringify({
           avatarUrl,
-          faculty: data.faculty
+          faculty: data.faculty,
+          phone
         })
       });
 
@@ -193,6 +205,7 @@ export default function ProfilePage() {
         return {
           ...prev,
           avatarUrl: avatarUrl || prev.avatarUrl,
+          phone,
           studentProfile: {
             ...prev.studentProfile,
             faculty: data.faculty
@@ -460,6 +473,31 @@ export default function ProfilePage() {
                     readOnly
                     className="w-full px-4 py-3 bg-zinc-100 border border-zinc-200 rounded-xl outline-none text-zinc-500 cursor-not-allowed"
                   />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="profil-phone" className="text-xs font-bold text-zinc-400 uppercase">
+                    Nomor HP / WhatsApp
+                  </label>
+                  <input
+                    id="profil-phone"
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    placeholder="0812-3456-7890"
+                    aria-invalid={errors.phone ? "true" : "false"}
+                    aria-describedby="profil-phone-hint"
+                    {...register("phone", {
+                      validate: (value) =>
+                        value.trim() === "" ||
+                        normalizePhone(value) !== null ||
+                        "Nomor HP tidak valid. Gunakan format 08xxxxxxxxxx."
+                    })}
+                    className="w-full px-4 py-3 bg-white border border-zinc-200 rounded-xl outline-none focus:border-[#E8A34D]"
+                  />
+                  <p id="profil-phone-hint" className={`text-[11px] ${errors.phone ? "text-red-600" : "text-zinc-500"}`}>
+                    {errors.phone?.message ??
+                      "Hanya terlihat oleh admin, untuk menghubungi kamu soal laporan fasilitas."}
+                  </p>
                 </div>
                 <button
                   type="submit"

@@ -5,6 +5,7 @@ import { SignJWT } from 'jose';
 import { getJwtSecret } from '@/lib/jwt';
 import { FMIPA_FACULTY, isFmipaNpm, majorFromNpm } from '@/lib/fmipa';
 import { uploadedKeyFrom } from '@/lib/storage';
+import { normalizePhone } from '@/lib/phone';
 import type { PausProfile } from '@/lib/paus';
 
 const SESSION_TTL = '7d';
@@ -14,6 +15,8 @@ export interface UpdateProfilePayload {
   faculty?: string;
   department?: string;
   avatarUrl?: string | null;
+  /** String kosong / null = hapus nomor HP. */
+  phone?: string | null;
 }
 
 export interface SessionUser {
@@ -265,6 +268,15 @@ export const authService = {
           data: { avatarUrl: avatarKey }
         })
       );
+    }
+
+    if (data.phone !== undefined) {
+      const raw = typeof data.phone === 'string' ? data.phone.trim() : data.phone;
+      const phone = raw === null || raw === '' ? null : typeof raw === 'string' ? normalizePhone(raw) : null;
+      if (raw !== null && raw !== '' && phone === null) {
+        throw new Error('Nomor HP tidak valid. Gunakan format 08xxxxxxxxxx.');
+      }
+      queries.push(prisma.user.update({ where: { id: userId }, data: { phone } }));
     }
 
     // NPM dan program studi sengaja tidak bisa diubah: keduanya berasal dari PAuS (prodi dari kode

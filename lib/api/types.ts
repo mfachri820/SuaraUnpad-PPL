@@ -94,9 +94,15 @@ export interface SlaSummary {
   flags: { pending: number; oldestPendingAt: string | null; avgReviewMs: number | null; reviewedSample: number };
 }
 
+/** Kontak pelapor; hanya dikirim oleh endpoint admin. `phone` berformat 62xxxxxxxxxx. */
+export interface ReporterContact {
+  name: string; role: Role; program: string | null; studentId: string | null;
+  email: string; phone: string | null;
+}
+
 export interface AdminReportItem {
   id: string; title: string; description: string; category: ReportCategory; location: string;
-  imageUrl: string; status: ReportStatus; upvoteCount: number; author: PublicAuthor;
+  imageUrl: string; status: ReportStatus; upvoteCount: number; author: PublicAuthor; reporter: ReporterContact;
   createdAt: string; verifiedAt: string | null; inProgressAt: string | null; resolvedAt: string | null;
 }
 

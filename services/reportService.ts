@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { ReportCategory, ReportStatus } from "@prisma/client";
 import { uploadService } from '@/services/uploadService';
-import { authorSelect, toPublicAuthor } from '@/lib/author';
+import { reporterContactSelect, toPublicAuthor, toReporterContact } from '@/lib/author';
 import { notifyAdmins } from '@/services/adminNotificationService';
 
 // Interface biar ga type 'any'
@@ -190,10 +190,23 @@ export const reportService = {
         verifiedAt: true,
         inProgressAt: true,
         resolvedAt: true,
-        author: { select: authorSelect }
+        author: { select: reporterContactSelect }
       }
     });
-    return reports.map((report) => ({ ...report, author: toPublicAuthor(report.author) }));
+    // Antrean admin menyertakan kontak pelapor (nama, prodi, email, HP) agar admin bisa
+    // menghubunginya. `author` tetap berbentuk publik; data pribadi hanya ada di `reporter`.
+    return reports.map(({ author, ...report }) => ({
+      ...report,
+      author: toPublicAuthor({
+        id: author.id,
+        role: author.role,
+        avatarUrl: author.avatarUrl,
+        studentProfile: author.studentProfile && { fullName: author.studentProfile.fullName },
+        lecturerProfile: author.lecturerProfile && { fullName: author.lecturerProfile.fullName },
+        adminProfile: author.adminProfile && { fullName: author.adminProfile.fullName }
+      }),
+      reporter: toReporterContact(author)
+    }));
   },
 
   // FUNGSI DELETE (Hapus Laporan)

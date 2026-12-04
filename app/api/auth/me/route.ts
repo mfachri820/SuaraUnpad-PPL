@@ -19,7 +19,8 @@ export async function GET(request: Request) {
         email: true,
         role: true,
         isVerified: true,
-        avatarUrl: true, // 👉 TAMBAHKAN BARIS INI
+        avatarUrl: true,
+        phone: true,
         createdAt: true,
         studentProfile: true,
         lecturerProfile: true,

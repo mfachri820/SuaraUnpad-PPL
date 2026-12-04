@@ -84,6 +84,9 @@ model User {
   role         Role
   isVerified   Boolean  @default(false) @map("is_verified")
   avatarUrl    String?  @map("avatar_url") @db.VarChar
+  // Nomor HP diisi pengguna sendiri (PAuS tidak menyediakannya); hanya terlihat oleh admin
+  // untuk menghubungi pelapor. Disimpan ternormalisasi: 62xxxxxxxxxx.
+  phone        String?  @db.VarChar(20)
   createdAt    DateTime @default(now()) @map("created_at")
 
   // Relasi 1-to-1

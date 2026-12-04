@@ -9,6 +9,7 @@ import { formatAge, formatDuration } from "@/lib/duration";
 import Select from "@/components/ui/Select";
 
 import { AdminDialog, AdminNotice, AdminPanel } from "./AdminUI";
+import ReporterContactCard from "./ReporterContactCard";
 
 const STATUSES: ReportStatus[] = ["SUBMITTED", "VERIFIED", "IN_PROGRESS", "RESOLVED"];
 
@@ -173,9 +174,9 @@ export default function ReportQueue({
                 <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-700">
                   <span className="inline-flex min-w-0 items-center gap-1 break-words"><FiMapPin aria-hidden="true" className="shrink-0" /> {report.location}</span>
                   <span className="inline-flex items-center gap-1"><FiThumbsUp aria-hidden="true" /> {report.upvoteCount}</span>
-                  <span className="break-words">Oleh {report.author.displayName}</span>
                   {report.status !== "SUBMITTED" && <span>Dibuat {formatAge(report.createdAt)} lalu</span>}
                 </div>
+                <ReporterContactCard reporter={report.reporter} />
                 <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-100 pt-3">
                   {next && (
                     <button type="button" disabled={busy} onClick={() => updateStatus(report, next.status)} className="admin-button admin-button-laporan">

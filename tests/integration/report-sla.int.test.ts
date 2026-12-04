@@ -36,6 +36,7 @@ describe('SLA laporan fasilitas & moderasi (DB asli)', () => {
     await resetDatabase();
     admin = await createUser('ADMIN');
     student = await createUser('STUDENT', { name: 'Pelapor Fasilitas' });
+    await prisma.user.update({ where: { id: student.id }, data: { phone: '6281234567890' } });
   });
 
   afterAll(async () => {
@@ -140,6 +141,22 @@ describe('SLA laporan fasilitas & moderasi (DB asli)', () => {
       expect(status).toBe(200);
       expect(body.data.map((r: { title: string }) => r.title)).toEqual(['Paling lama', 'Menengah', 'Baru masuk']);
       expect(body.data[0].author).toMatchObject({ displayName: 'Pelapor Fasilitas' });
+    });
+
+    it('antrean admin menyertakan kontak pelapor, tetapi author tetap tanpa data pribadi', async () => {
+      const { body } = await readJson(
+        await getAdminReports(apiRequest('GET', '/api/admin/reports?status=SUBMITTED', { user: admin }))
+      );
+      expect(body.data[0].reporter).toEqual({
+        name: 'Pelapor Fasilitas',
+        role: 'STUDENT',
+        program: 'Matematika',
+        studentId: expect.any(String),
+        email: student.email,
+        phone: '6281234567890'
+      });
+      expect(body.data[0].author).not.toHaveProperty('email');
+      expect(body.data[0].author).not.toHaveProperty('phone');
     });
 
     it('antrean selesai diurutkan dari yang terakhir selesai', async () => {
