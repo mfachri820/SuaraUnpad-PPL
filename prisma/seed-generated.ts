@@ -3,7 +3,8 @@
 //
 // - Deterministik: PRNG ber-seed tetap, jadi setiap `npm run db:reset` menghasilkan data yang sama.
 // - Volume bisa dinaikkan: SEED_SCALE=3 npm run db:reset  -> 3x laporan, aspirasi, wacana.
-import type { NotificationType, Prisma, ReportCategory, ReportStatus } from "@prisma/client";
+import type { Prisma, ReportCategory, ReportStatus } from "@prisma/client";
+import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 
 const HOUR = 60 * 60 * 1000;
@@ -85,14 +86,19 @@ const STATUS_WEIGHTS: [ReportStatus, number][] = [
   ["RESOLVED", 35], ["IN_PROGRESS", 20], ["VERIFIED", 15], ["SUBMITTED", 30]
 ];
 
-function weighted<T>(random: ReturnType<typeof createRandom>, entries: [T, number][]) {
+type Random = ReturnType<typeof createRandom>;
+
+function weighted<T>(random: Random, entries: readonly (readonly [T, number])[]): T {
   const total = entries.reduce((sum, [, w]) => sum + w, 0);
   let roll = random.next() * total;
   for (const [value, w] of entries) {
     roll -= w;
     if (roll < 0) return value;
   }
-  return entries[entries.length - 1][0];
+  // Hanya tercapai karena pembulatan floating point: pakai entri terakhir.
+  const last = entries.at(-1);
+  if (!last) throw new Error("Daftar bobot tidak boleh kosong");
+  return last[0];
 }
 
 // --- Bahan aspirasi, komentar, wacana ----------------------------------------------------
@@ -144,6 +150,8 @@ const IMAGES = [
 ] as const;
 
 // --- Generator ----------------------------------------------------------------------------
+// Semua baris dibangun di memori dengan UUID yang sudah ditentukan, lalu disimpan sekaligus
+// per tabel dengan createMany (tanpa await di dalam loop, dan jauh lebih cepat).
 
 export interface GeneratedSeedUsers {
   adminId: string;
@@ -160,141 +168,209 @@ export interface GeneratedSeedSummary {
   votes: number;
 }
 
-export async function seedGeneratedContent(users: GeneratedSeedUsers, scale = 1): Promise<GeneratedSeedSummary> {
-  const random = createRandom(20261204);
-  const now = Date.now();
-  const at = (ms: number) => new Date(Math.min(ms, now - 5 * 60 * 1000));
+interface SeedContext {
+  random: Random;
+  users: GeneratedSeedUsers;
+  now: number;
+  /** Waktu dibatasi sedikit sebelum "sekarang" supaya tidak ada data dari masa depan. */
+  at: (ms: number) => Date;
+}
 
-  // Laporan fasilitas: tersebar 60 hari terakhir supaya grafik & SLA dashboard terisi.
-  const reportCount = Math.round(48 * scale);
-  const reports: Prisma.ReportCreateManyInput[] = [];
-  const reportUpvotes: Prisma.ReportUpvoteCreateManyInput[] = [];
-  const notifications: Prisma.NotificationCreateManyInput[] = [];
+interface SeedRows {
+  reports: Prisma.ReportCreateManyInput[];
+  reportUpvotes: Prisma.ReportUpvoteCreateManyInput[];
+  posts: Prisma.PostCreateManyInput[];
+  postUpvotes: Prisma.PostUpvoteCreateManyInput[];
+  policies: Prisma.PolicyCreateManyInput[];
+  votes: Prisma.VoteCreateManyInput[];
+  comments: Prisma.CommentCreateManyInput[];
+  notifications: Prisma.NotificationCreateManyInput[];
+}
 
-  for (let i = 0; i < reportCount; i += 1) {
-    const id = crypto.randomUUID();
-    const category = weighted(random, CATEGORY_WEIGHTS);
-    const template = random.pick(REPORT_TEMPLATES[category]);
-    const loc = random.pick(LOCATIONS);
-    const authorId = random.pick(users.studentIds);
+const STATUS_ORDER: ReportStatus[] = ["SUBMITTED", "VERIFIED", "IN_PROGRESS", "RESOLVED"];
 
-    // Laporan yang masih SUBMITTED cenderung baru; yang selesai cenderung lama.
-    let status = weighted(random, STATUS_WEIGHTS);
-    const createdAgo = status === "SUBMITTED" ? random.int(1, 6 * 24) * HOUR : random.int(2, 60) * DAY + random.int(0, 23) * HOUR;
-    const createdAt = now - createdAgo;
+const toDate = (ms: number | null) => (ms === null ? null : new Date(ms));
 
-    let verifiedAt: number | null = null;
-    let inProgressAt: number | null = null;
-    let resolvedAt: number | null = null;
-    if (status !== "SUBMITTED") verifiedAt = createdAt + random.int(1, 40) * HOUR;
-    if (status === "IN_PROGRESS" || status === "RESOLVED") inProgressAt = (verifiedAt ?? createdAt) + random.int(2, 72) * HOUR;
-    if (status === "RESOLVED") resolvedAt = (inProgressAt ?? createdAt) + random.int(6, 7 * 24) * HOUR;
-    // Jaga urutan waktu tetap masuk akal: tahap yang "belum terjadi" diturunkan statusnya.
-    if (resolvedAt && resolvedAt >= now) { resolvedAt = null; status = "IN_PROGRESS"; }
-    if (inProgressAt && inProgressAt >= now) { inProgressAt = null; status = "VERIFIED"; }
-    if (verifiedAt && verifiedAt >= now) { verifiedAt = null; status = "SUBMITTED"; }
+interface ReportTimeline {
+  status: ReportStatus;
+  createdAt: number;
+  verifiedAt: number | null;
+  inProgressAt: number | null;
+  resolvedAt: number | null;
+}
 
-    const voters = random.sample(users.memberIds.filter((u) => u !== authorId), random.int(0, Math.min(9, users.memberIds.length - 1)));
-    voters.forEach((userId) => reportUpvotes.push({ userId, reportId: id, createdAt: at(createdAt + random.int(1, 48) * HOUR) }));
+/** Status + timestamp tiap tahap yang konsisten (urut, dan tidak ada yang di masa depan). */
+function buildReportTimeline({ random, now }: SeedContext): ReportTimeline {
+  const status = weighted(random, STATUS_WEIGHTS);
+  // Laporan yang masih SUBMITTED cenderung baru; yang sudah diproses cenderung lebih lama.
+  const createdAgo = status === "SUBMITTED" ? random.int(1, 6 * 24) * HOUR : random.int(2, 60) * DAY + random.int(0, 23) * HOUR;
+  const createdAt = now - createdAgo;
+  const reached = (target: ReportStatus) => STATUS_ORDER.indexOf(status) >= STATUS_ORDER.indexOf(target);
 
-    reports.push({
-      id,
-      authorId,
-      title: template.title.replace("{loc}", loc),
-      description: template.description.replace("{loc}", loc),
-      category,
-      location: loc,
-      imageUrl: random.pick(IMAGES),
-      status,
-      upvoteCount: voters.length,
-      createdAt: new Date(createdAt),
-      verifiedAt: verifiedAt ? new Date(verifiedAt) : null,
-      inProgressAt: inProgressAt ? new Date(inProgressAt) : null,
-      resolvedAt: resolvedAt ? new Date(resolvedAt) : null
-    });
+  const verifiedAt = reached("VERIFIED") ? createdAt + random.int(1, 40) * HOUR : null;
+  const inProgressAt = verifiedAt !== null && reached("IN_PROGRESS") ? verifiedAt + random.int(2, 72) * HOUR : null;
+  const resolvedAt = inProgressAt !== null && reached("RESOLVED") ? inProgressAt + random.int(6, 7 * 24) * HOUR : null;
 
-    const notify = (recipientId: string, actorId: string, type: NotificationType, when: number, isRead: boolean) =>
-      notifications.push({ recipientId, actorId, type, reportId: id, isRead, createdAt: new Date(when) });
-    notify(users.adminId, authorId, "NEW_REPORT", createdAt, status !== "SUBMITTED");
-    const lastChange = resolvedAt ?? inProgressAt ?? verifiedAt;
-    if (lastChange) notify(authorId, users.adminId, "REPORT_STATUS_CHANGED", lastChange, random.next() < 0.6);
+  // Tahap yang jatuh di masa depan dianggap belum terjadi: status mundur ke tahap terakhir yang sudah lewat.
+  const stages: [ReportStatus, number | null][] = [["VERIFIED", verifiedAt], ["IN_PROGRESS", inProgressAt], ["RESOLVED", resolvedAt]];
+  const happened = stages.filter(([, time]) => time !== null && time < now);
+  const kept = (target: ReportStatus) => happened.find(([stage]) => stage === target)?.[1] ?? null;
+
+  return {
+    status: happened.at(-1)?.[0] ?? "SUBMITTED",
+    createdAt,
+    verifiedAt: kept("VERIFIED"),
+    inProgressAt: kept("IN_PROGRESS"),
+    resolvedAt: kept("RESOLVED")
+  };
+}
+
+function addReport(ctx: SeedContext, rows: SeedRows) {
+  const { random, users, at } = ctx;
+  const id = randomUUID();
+  const category = weighted(random, CATEGORY_WEIGHTS);
+  const template = random.pick(REPORT_TEMPLATES[category]);
+  const loc = random.pick(LOCATIONS);
+  const authorId = random.pick(users.studentIds);
+  const timeline = buildReportTimeline(ctx);
+
+  const voters = random.sample(users.memberIds.filter((u) => u !== authorId), random.int(0, Math.min(9, users.memberIds.length - 1)));
+  for (const userId of voters) {
+    rows.reportUpvotes.push({ userId, reportId: id, createdAt: at(timeline.createdAt + random.int(1, 48) * HOUR) });
   }
 
-  await prisma.report.createMany({ data: reports });
-  await prisma.reportUpvote.createMany({ data: reportUpvotes, skipDuplicates: true });
+  rows.reports.push({
+    id,
+    authorId,
+    title: template.title.replace("{loc}", loc),
+    description: template.description.replace("{loc}", loc),
+    category,
+    location: loc,
+    imageUrl: random.pick(IMAGES),
+    status: timeline.status,
+    upvoteCount: voters.length,
+    createdAt: new Date(timeline.createdAt),
+    verifiedAt: toDate(timeline.verifiedAt),
+    inProgressAt: toDate(timeline.inProgressAt),
+    resolvedAt: toDate(timeline.resolvedAt)
+  });
 
-  // Aspirasi + komentar + upvote.
-  const postCount = Math.round(ASPIRATIONS.length * scale);
-  let commentTotal = 0;
-  for (let i = 0; i < postCount; i += 1) {
-    const base = ASPIRATIONS[i % ASPIRATIONS.length];
-    const round = Math.floor(i / ASPIRATIONS.length);
-    const authorId = random.pick(users.memberIds);
-    const createdAt = now - random.int(1, 45 * 24) * HOUR;
-    const post = await prisma.post.create({
-      data: {
-        authorId,
-        title: round === 0 ? base.title : `${base.title} (${round + 1})`,
-        content: base.content,
-        imageUrl: random.next() < 0.35 ? random.pick(IMAGES) : null,
-        createdAt: new Date(createdAt)
-      },
-      select: { id: true }
+  rows.notifications.push({
+    recipientId: users.adminId, actorId: authorId, type: "NEW_REPORT", reportId: id,
+    isRead: timeline.status !== "SUBMITTED", createdAt: new Date(timeline.createdAt)
+  });
+  const lastChange = timeline.resolvedAt ?? timeline.inProgressAt ?? timeline.verifiedAt;
+  if (lastChange !== null) {
+    rows.notifications.push({
+      recipientId: authorId, actorId: users.adminId, type: "REPORT_STATUS_CHANGED", reportId: id,
+      isRead: random.next() < 0.6, createdAt: new Date(lastChange)
     });
+  }
+}
 
-    const commenters = random.sample(users.memberIds, random.int(0, 5));
-    for (const [index, commenter] of commenters.entries()) {
-      const commentAt = createdAt + (index + 1) * random.int(1, 20) * HOUR;
-      await prisma.comment.create({
-        data: { authorId: commenter, postId: post.id, content: random.pick(COMMENTS), createdAt: at(commentAt) }
+function addPost(ctx: SeedContext, rows: SeedRows, index: number) {
+  const { random, users, now, at } = ctx;
+  const base = ASPIRATIONS[index % ASPIRATIONS.length];
+  const round = Math.floor(index / ASPIRATIONS.length);
+  const id = randomUUID();
+  const authorId = random.pick(users.memberIds);
+  const createdAt = now - random.int(1, 45 * 24) * HOUR;
+
+  rows.posts.push({
+    id,
+    authorId,
+    title: round === 0 ? base.title : `${base.title} (${round + 1})`,
+    content: base.content,
+    imageUrl: random.next() < 0.35 ? random.pick(IMAGES) : null,
+    createdAt: new Date(createdAt)
+  });
+
+  random.sample(users.memberIds, random.int(0, 5)).forEach((commenter, order) => {
+    const commentAt = at(createdAt + (order + 1) * random.int(1, 20) * HOUR);
+    rows.comments.push({ authorId: commenter, postId: id, content: random.pick(COMMENTS), createdAt: commentAt });
+    if (commenter !== authorId) {
+      rows.notifications.push({
+        recipientId: authorId, actorId: commenter, type: "COMMENT_ON_POST", postId: id,
+        isRead: random.next() < 0.5, createdAt: commentAt
       });
-      if (commenter !== authorId) {
-        notifications.push({ recipientId: authorId, actorId: commenter, type: "COMMENT_ON_POST", postId: post.id, isRead: random.next() < 0.5, createdAt: at(commentAt) });
-      }
     }
-    commentTotal += commenters.length;
+  });
 
-    const upvoters = random.sample(users.memberIds.filter((u) => u !== authorId), random.int(0, 12));
-    await prisma.postUpvote.createMany({
-      data: upvoters.map((userId) => ({ userId, postId: post.id, createdAt: at(createdAt + random.int(1, 72) * HOUR) })),
-      skipDuplicates: true
+  for (const userId of random.sample(users.memberIds.filter((u) => u !== authorId), random.int(0, 12))) {
+    rows.postUpvotes.push({ userId, postId: id, createdAt: at(createdAt + random.int(1, 72) * HOUR) });
+  }
+}
+
+function addPolicy(ctx: SeedContext, rows: SeedRows, index: number, isLast: boolean) {
+  const { random, users, now, at } = ctx;
+  const base = POLICIES[index];
+  const id = randomUUID();
+  const createdAt = now - random.int(2, 30) * DAY;
+
+  rows.policies.push({
+    id,
+    authorId: users.adminId,
+    title: base.title,
+    content: base.content,
+    status: isLast ? "CLOSED" : "ACTIVE",
+    createdAt: new Date(createdAt)
+  });
+
+  const agreeRate = 0.35 + random.next() * 0.5;
+  const voters = random.sample(users.memberIds, random.int(Math.ceil(users.memberIds.length / 2), users.memberIds.length));
+  for (const userId of voters) {
+    rows.votes.push({
+      userId,
+      policyId: id,
+      choice: random.next() < agreeRate ? "AGREE" : "DISAGREE",
+      createdAt: at(createdAt + random.int(1, 96) * HOUR)
     });
   }
+  for (const commenter of random.sample(voters, random.int(1, 3))) {
+    rows.comments.push({ authorId: commenter, policyId: id, content: random.pick(COMMENTS), createdAt: at(createdAt + random.int(2, 72) * HOUR) });
+  }
+}
 
-  // Wacana kebijakan dengan banyak suara.
+export async function seedGeneratedContent(users: GeneratedSeedUsers, scale = 1): Promise<GeneratedSeedSummary> {
+  const now = Date.now();
+  const ctx: SeedContext = {
+    random: createRandom(20261204),
+    users,
+    now,
+    at: (ms) => new Date(Math.min(ms, now - 5 * 60 * 1000))
+  };
+  const rows: SeedRows = {
+    reports: [], reportUpvotes: [], posts: [], postUpvotes: [],
+    policies: [], votes: [], comments: [], notifications: []
+  };
+
+  // Laporan fasilitas tersebar 60 hari terakhir supaya grafik & SLA dashboard terisi.
+  const reportCount = Math.round(48 * scale);
+  for (let i = 0; i < reportCount; i += 1) addReport(ctx, rows);
+
+  const postCount = Math.round(ASPIRATIONS.length * scale);
+  for (let i = 0; i < postCount; i += 1) addPost(ctx, rows, i);
+
   const policyCount = Math.max(1, Math.round(POLICIES.length * Math.min(scale, 1)));
-  let voteTotal = 0;
-  for (let i = 0; i < policyCount; i += 1) {
-    const base = POLICIES[i];
-    const createdAt = now - random.int(2, 30) * DAY;
-    const policy = await prisma.policy.create({
-      data: {
-        authorId: users.adminId,
-        title: base.title,
-        content: base.content,
-        status: i < policyCount - 1 ? "ACTIVE" : "CLOSED",
-        createdAt: new Date(createdAt)
-      },
-      select: { id: true }
-    });
-    const agreeRate = 0.35 + random.next() * 0.5;
-    const voters = random.sample(users.memberIds, random.int(Math.ceil(users.memberIds.length / 2), users.memberIds.length));
-    await prisma.vote.createMany({
-      data: voters.map((userId) => ({
-        userId,
-        policyId: policy.id,
-        choice: random.next() < agreeRate ? "AGREE" : "DISAGREE",
-        createdAt: at(createdAt + random.int(1, 96) * HOUR)
-      }))
-    });
-    voteTotal += voters.length;
-    for (const commenter of random.sample(voters, random.int(1, 3))) {
-      await prisma.comment.create({ data: { authorId: commenter, policyId: policy.id, content: random.pick(COMMENTS), createdAt: at(createdAt + random.int(2, 72) * HOUR) } });
-      commentTotal += 1;
-    }
-  }
+  for (let i = 0; i < policyCount; i += 1) addPolicy(ctx, rows, i, i === policyCount - 1);
 
-  await prisma.notification.createMany({ data: notifications });
+  // Urutan mengikuti foreign key: induk dulu, lalu turunannya.
+  await prisma.$transaction([
+    prisma.report.createMany({ data: rows.reports }),
+    prisma.post.createMany({ data: rows.posts }),
+    prisma.policy.createMany({ data: rows.policies }),
+    prisma.reportUpvote.createMany({ data: rows.reportUpvotes, skipDuplicates: true }),
+    prisma.postUpvote.createMany({ data: rows.postUpvotes, skipDuplicates: true }),
+    prisma.vote.createMany({ data: rows.votes, skipDuplicates: true }),
+    prisma.comment.createMany({ data: rows.comments }),
+    prisma.notification.createMany({ data: rows.notifications })
+  ]);
 
-  return { reports: reportCount, posts: postCount, comments: commentTotal, policies: policyCount, votes: voteTotal };
+  return {
+    reports: rows.reports.length,
+    posts: rows.posts.length,
+    comments: rows.comments.length,
+    policies: rows.policies.length,
+    votes: rows.votes.length
+  };
 }

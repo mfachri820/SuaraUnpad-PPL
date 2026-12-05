@@ -10,6 +10,17 @@ import type { PausProfile } from '@/lib/paus';
 
 const SESSION_TTL = '7d';
 
+/** Body PATCH profil tidak divalidasi skema: terima string/null saja. Kosong atau null = hapus nomor HP. */
+function parsePhoneInput(value: unknown): string | null {
+  if (value === null) return null;
+  if (typeof value !== 'string') throw new Error('Nomor HP tidak valid. Gunakan format 08xxxxxxxxxx.');
+  const trimmed = value.trim();
+  if (trimmed === '') return null;
+  const phone = normalizePhone(trimmed);
+  if (phone === null) throw new Error('Nomor HP tidak valid. Gunakan format 08xxxxxxxxxx.');
+  return phone;
+}
+
 export interface UpdateProfilePayload {
   fullName?: string;
   faculty?: string;
@@ -271,12 +282,7 @@ export const authService = {
     }
 
     if (data.phone !== undefined) {
-      const raw = typeof data.phone === 'string' ? data.phone.trim() : data.phone;
-      const phone = raw === null || raw === '' ? null : typeof raw === 'string' ? normalizePhone(raw) : null;
-      if (raw !== null && raw !== '' && phone === null) {
-        throw new Error('Nomor HP tidak valid. Gunakan format 08xxxxxxxxxx.');
-      }
-      queries.push(prisma.user.update({ where: { id: userId }, data: { phone } }));
+      queries.push(prisma.user.update({ where: { id: userId }, data: { phone: parsePhoneInput(data.phone) } }));
     }
 
     // NPM dan program studi sengaja tidak bisa diubah: keduanya berasal dari PAuS (prodi dari kode

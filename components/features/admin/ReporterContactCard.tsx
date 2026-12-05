@@ -10,7 +10,7 @@ const ROLE_LABELS: Record<ReporterContact["role"], string> = {
 
 // Kontak pelapor di antrean admin, supaya admin bisa menghubungi pelapor untuk klarifikasi
 // atau kabar tindak lanjut. Data ini hanya dikirim oleh endpoint admin.
-export default function ReporterContactCard({ reporter }: { reporter: ReporterContact }) {
+export default function ReporterContactCard({ reporter }: Readonly<{ reporter: ReporterContact }>) {
   const program = [reporter.program, reporter.studentId].filter(Boolean).join(" · ");
 
   return (
