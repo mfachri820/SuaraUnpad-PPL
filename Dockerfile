@@ -13,7 +13,7 @@ RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 FROM base AS builder
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-RUN npx prisma generate && npm run build
+RUN npx prisma generate && npm run build && npm run db:seed:extra:bundle
 
 # Prisma CLI minimal untuk migrasi, terpisah dari node_modules hasil trace Next.js.
 # Versinya diambil dari package-lock supaya selalu sama dengan @prisma/client aplikasi.
@@ -46,6 +46,10 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 # Dipakai DB_MIGRATE di .gitlab-ci.yml (pre-deploy job) & docker compose lokal:
 #   cd /app/migrate && ./node_modules/.bin/prisma migrate deploy
 COPY --from=migrator --chown=nextjs:nodejs /migrate ./migrate
+# Seed data demo (add-only) untuk job manual "suara-cmd-stg": satu file hasil esbuild yang
+# memakai @prisma/client & pg dari node_modules standalone di atas. Tidak dijalankan otomatis.
+#   node seed/seed-extra.cjs   (wajib SEED_EXTRA_CONFIRM=<nama database>)
+COPY --from=builder --chown=nextjs:nodejs /app/seed ./seed
 USER nextjs
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \

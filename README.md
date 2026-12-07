@@ -118,13 +118,21 @@ diambil dari 2 digit kode prodi setelah `14` (lihat `lib/fmipa.ts`). Akun PAuS t
 **Data contoh di staging (add-only)**: `npm run db:seed:extra` (`prisma/seed-extra.ts`) hanya *menambah* akun demo dan
 data contoh (laporan fasilitas, aspirasi, komentar, wacana, suara); tidak ada data yang dihapus. Akun demo ber-email
 `@demo.suara-mipa.test`, ber-ID `DEMO-xxxx`, tanpa password dan tanpa nomor HP, jadi tidak bisa login dan tidak akan
-bentrok dengan akun PAuS asli. Image aplikasi tidak memuat `tsx`/seed, jadi jalankan dari clone repo oleh orang yang punya
-akses cluster:
+bentrok dengan akun PAuS asli.
 
-```bash
-kubectl -n <namespace-staging> port-forward svc/<service-postgres> 15432:5432   # terminal 1
-DATABASE_URL="postgresql://<user>:<password>@localhost:15432/<db>" SEED_EXTRA_CONFIRM=<db> npm run db:seed:extra   # terminal 2 (kredensial dari secret postgresql-creds)
-```
+- **Lokal**: `SEED_EXTRA_CONFIRM=<nama database> npm run db:seed:extra`.
+- **Staging**: image aplikasi membawa bundle `seed/seed-extra.cjs` (dibuat `npm run db:seed:extra:bundle` saat
+  `docker build`). Jalankan lewat job manual **`suara-cmd-stg`** di pipeline GitLab (extends `.k8s-run-job` dari
+  `unpad/devops/pipeline`): job ini membuat Kubernetes Job dari pod template deployment, jadi memakai image,
+  ConfigMap, dan `DB_URL` (Secret `postgresql-creds`) yang sama dengan aplikasi. Tidak perlu kubectl, VPN, atau
+  akun database. Isi input `args`:
+
+  ```text
+  node seed/seed-extra.cjs                                  # 1) gagal & mencetak nama database target
+  SEED_EXTRA_CONFIRM=<nama database> node seed/seed-extra.cjs   # 2) jalankan seed
+  ```
+
+  Job `suara-cmd` (production) memakai mekanisme yang sama, tapi **jangan** dipakai untuk data demo.
 
 Setiap target (termasuk lokal) wajib dikonfirmasi dengan `SEED_EXTRA_CONFIRM=<nama database>`. Script menolak jalan dua kali
 (pakai `SEED_EXTRA_FORCE=1` untuk sengaja menambah lagi); `SEED_SCALE=2` menggandakan volume.

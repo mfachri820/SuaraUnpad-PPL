@@ -22,6 +22,7 @@
     "db:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
     "db:seed:extra": "tsx prisma/seed-extra.ts",
+    "db:seed:extra:bundle": "esbuild prisma/seed-extra.ts --bundle --platform=node --target=node24 --format=cjs --external:@prisma/client --external:pg --external:pg-native --log-level=warning --outfile=seed/seed-extra.cjs",
     "db:reset": "prisma migrate reset --force && prisma db seed",
     "db:studio": "prisma studio",
     "storage:check": "tsx scripts/storage-check.ts"
@@ -54,6 +55,7 @@
     "@types/react-dom": "^19",
     "autoprefixer": "^10.4.27",
     "dotenv": "^17.4.2",
+    "esbuild": "0.27.7",
     "eslint": "^9",
     "eslint-config-next": "16.3.6",
     "jsdom": "^29.1.1",

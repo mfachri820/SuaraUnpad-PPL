@@ -9,12 +9,14 @@
 // Laporan & wacana demo memakai admin demo sendiri supaya admin asli tidak dibanjiri notifikasi.
 //
 // Pemakaian:
-//   SEED_EXTRA_CONFIRM=<nama database> npm run db:seed:extra
-//   (staging: lihat README; arahkan DATABASE_URL ke database staging lewat port-forward)
+//   lokal   : SEED_EXTRA_CONFIRM=<nama database> npm run db:seed:extra
+//   staging : job manual "suara-cmd-stg" di pipeline GitLab (lihat README), menjalankan
+//             bundle seed/seed-extra.cjs di dalam image aplikasi dengan DB_URL dari cluster.
 //   volume  : SEED_SCALE=2 ...   ulangi meski data demo sudah ada: SEED_EXTRA_FORCE=1 ...
 import "dotenv/config";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { getDatabaseUrl } from "@/lib/databaseUrl";
 import { FMIPA_FACULTY, FMIPA_MAJORS } from "@/lib/fmipa";
 import { resolveSeedScale, seedGeneratedContent } from "./seed-generated";
 
@@ -66,10 +68,10 @@ function demoAccounts(): DemoAccount[] {
   return [admin, ...lecturers, ...students];
 }
 
-/** Host & nama database dari DATABASE_URL, tanpa kredensial (aman untuk dicetak). */
+/** Host & nama database dari DATABASE_URL (lokal) atau DB_URL (cluster), tanpa kredensial. */
 function describeTarget() {
-  const raw = process.env.DATABASE_URL;
-  if (!raw) throw new Error("DATABASE_URL belum di-set.");
+  const raw = getDatabaseUrl();
+  if (!raw) throw new Error("DATABASE_URL / DB_URL belum di-set.");
   const url = new URL(raw);
   return { host: url.hostname, database: url.pathname.replace(/^\//, "") };
 }

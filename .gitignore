@@ -46,3 +46,6 @@ yarn-error.log*
 next-env.d.ts
 
 /app/generated/prisma
+
+# Bundle seed untuk image (dibuat saat docker build)
+/seed/

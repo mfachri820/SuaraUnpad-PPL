@@ -13,3 +13,57 @@ variables:
   PRODUCTION_URL: "https://suara.fmipa.unpad.ac.id"
 
   DB_MIGRATE: "cd /app/migrate && ./node_modules/.bin/prisma migrate deploy"
+
+# Job manual untuk menjalankan perintah sekali jalan di dalam image aplikasi (Kubernetes Job
+# dengan pod template, env, dan secret yang sama dengan deployment). Diisi lewat input "args"
+# saat menekan tombol Run di GitLab, contoh seed data demo di staging:
+#   SEED_EXTRA_CONFIRM=<nama database> node seed/seed-extra.cjs
+# (jalankan sekali tanpa SEED_EXTRA_CONFIRM untuk melihat nama database yang harus dikonfirmasi)
+suara-cmd-stg:
+  needs:
+    - build
+    - staging
+  extends:
+    - staging
+    - .k8s-run-job
+  inputs:
+    args:
+      type: string
+      description: "Perintah yang dijalankan di image Suara MIPA (staging)"
+  variables:
+    CMD: "" # perintah lengkap diambil dari input args
+    OVERRIDE_ENTRYPOINT: "true"
+  rules:
+    - if: $STAGING_ENABLED == "false"
+      when: never
+    - if: ($CI_KUBERNETES_ACTIVE == null || $CI_KUBERNETES_ACTIVE == "") && ($KUBECONFIG == null || $KUBECONFIG == "")
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $STAGING_IN_MR == "false"
+      when: never
+    - if: $CI_COMMIT_TAG || $CI_COMMIT_BRANCH
+      when: manual
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      when: manual
+
+# Sama, untuk production (hanya branch default). JANGAN dipakai untuk seed data demo.
+suara-cmd:
+  needs:
+    - build
+    - production
+  extends:
+    - production
+    - .k8s-run-job
+  inputs:
+    args:
+      type: string
+      description: "Perintah yang dijalankan di image Suara MIPA (production)"
+  variables:
+    CMD: ""
+    OVERRIDE_ENTRYPOINT: "true"
+  rules:
+    - if: "$CI_DEPLOY_FREEZE"
+      when: never
+    - if: ($CI_KUBERNETES_ACTIVE == null || $CI_KUBERNETES_ACTIVE == "") && ($KUBECONFIG == null || $KUBECONFIG == "")
+      when: never
+    - if: "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"
+      when: manual
