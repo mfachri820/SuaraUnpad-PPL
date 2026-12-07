@@ -42,16 +42,14 @@ interface UserData {
   studentProfile?: { fullName?: string } | null;
 }
 
-// Laporan (/api/reports) belum memakai author.displayName seperti post/komentar,
-// jadi tetap pakai fallback manual di sini.
 const getReportAuthorName = (author: ReportAuthor | null | undefined) => {
   if (!author) return "Anonim";
   return (
+    author.displayName ||
     author.studentProfile?.fullName ||
     author.lecturerProfile?.fullName ||
     author.adminProfile?.fullName ||
-    author.email?.split("@")[0] ||
-    "User"
+    "Pengguna"
   );
 };
 

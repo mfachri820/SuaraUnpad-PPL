@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { ReportCategory, ReportStatus } from "@prisma/client";
 import { uploadService } from '@/services/uploadService';
-import { reporterContactSelect, toPublicAuthor, toReporterContact } from '@/lib/author';
+import { authorSelect, reporterContactSelect, toPublicAuthor, toReporterContact } from '@/lib/author';
 import { notifyAdmins } from '@/services/adminNotificationService';
 
 // Interface biar ga type 'any'
@@ -93,16 +93,8 @@ export const reportService = {
       take: limit,
       orderBy: { createdAt: "desc" }, // Urutkan dari yang terbaru
       include: {
-        author: {
-          select: {
-            id: true,
-            email: true,
-            avatarUrl: true,
-            studentProfile: { select: { fullName: true } },
-            lecturerProfile: { select: { fullName: true } },
-            adminProfile: { select: { fullName: true } }
-          }
-        },
+        // Bentuk author publik (tanpa email/HP); kontak pelapor hanya lewat endpoint admin.
+        author: { select: authorSelect },
         reportUpvotes: true
       }
     });
@@ -116,7 +108,7 @@ export const reportService = {
     });
 
     return {
-      data: reports,
+      data: reports.map((report) => ({ ...report, author: toPublicAuthor(report.author) })),
       meta: {
         currentPage: page,
         itemsPerPage: limit,
@@ -130,21 +122,13 @@ export const reportService = {
     const report = await prisma.report.findUnique({
       where: { id: id },
       include: {
-        author: {
-          select: {
-            id: true,
-            email: true,
-            avatarUrl: true,
-            studentProfile: { select: { fullName: true } },
-            lecturerProfile: { select: { fullName: true } },
-            adminProfile: { select: { fullName: true } }
-          }
-        }
+        // Bentuk author publik (tanpa email/HP); kontak pelapor hanya lewat endpoint admin.
+        author: { select: authorSelect }
       }
     });
 
     if (!report) throw new Error("Laporan tidak ditemukan");
-    return report;
+    return { ...report, author: toPublicAuthor(report.author) };
   },
 
   // FUNGSI UPDATE STATUS (Khusus Admin: SUBMITTED -> VERIFIED -> dll)

@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
 import { PolicyStatus, VoteChoice } from "@prisma/client";
+import { authorSelect, toPublicAuthor } from "@/lib/author";
 
 // Interface biar ga type any
 export interface CreatePolicyPayload {
@@ -46,15 +47,8 @@ export const policyService = {
       where: whereClause,
       orderBy: { createdAt: "desc" }, // Yang terbaru di atas
       include: {
-        author: {
-          select: {
-            id: true,
-            email: true,
-            avatarUrl: true,
-            adminProfile: { select: { fullName: true } },
-            lecturerProfile: { select: { fullName: true } }
-          }
-        },
+        // Bentuk author publik (tanpa email).
+        author: { select: authorSelect },
         // 🌟 AMBIL DATA VOTE UNTUK DIHITUNG
         votes: {
           select: { userId: true, choice: true }
@@ -78,6 +72,7 @@ export const policyService = {
 
       return {
         ...policyData,
+        author: toPublicAuthor(policyData.author),
         agreeCount,
         disagreeCount,
         userVote: userVoteObj ? userVoteObj.choice : null
@@ -93,15 +88,8 @@ export const policyService = {
     const policy = await prisma.policy.findUnique({
       where: { id: id },
       include: {
-        author: {
-          select: {
-            id: true,
-            email: true,
-            avatarUrl: true,
-            adminProfile: { select: { fullName: true } },
-            lecturerProfile: { select: { fullName: true } }
-          }
-        },
+        // Bentuk author publik (tanpa email).
+        author: { select: authorSelect },
         votes: {
           select: { userId: true, choice: true }
         }
@@ -133,6 +121,7 @@ export const policyService = {
 
     return {
       ...policyData,
+      author: toPublicAuthor(policyData.author),
       voteStats: {
         agree: agreeCount,
         disagree: disagreeCount,

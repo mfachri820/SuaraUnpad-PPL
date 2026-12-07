@@ -2,7 +2,9 @@
 
 export interface Author {
   id: string;
-  email: string;
+  role?: "STUDENT" | "LECTURER" | "ADMIN";
+  /** Nama tampilan dari server (lib/author.ts). Email tidak pernah dikirim di respons publik. */
+  displayName?: string;
   avatarUrl: string | null;
   studentProfile: { fullName: string } | null;
   lecturerProfile: { fullName: string } | null;
