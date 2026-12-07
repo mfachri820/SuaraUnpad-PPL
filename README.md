@@ -114,3 +114,17 @@ diambil dari 2 digit kode prodi setelah `14` (lihat `lib/fmipa.ts`). Akun PAuS t
 
 **Lokal**: `docker compose up -d db minio minio-init`, salin `.env.example` ke `.env`
 (`PASSWORD_LOGIN_ENABLED=true` agar bisa login dengan akun seeder), lalu `npm run db:deploy && npm run db:seed && npm run dev`.
+
+**Data contoh di staging (add-only)**: `npm run db:seed:extra` (`prisma/seed-extra.ts`) hanya *menambah* akun demo dan
+data contoh (laporan fasilitas, aspirasi, komentar, wacana, suara); tidak ada data yang dihapus. Akun demo ber-email
+`@demo.suara-mipa.test`, ber-ID `DEMO-xxxx`, tanpa password dan tanpa nomor HP, jadi tidak bisa login dan tidak akan
+bentrok dengan akun PAuS asli. Image aplikasi tidak memuat `tsx`/seed, jadi jalankan dari clone repo oleh orang yang punya
+akses cluster:
+
+```bash
+kubectl -n <namespace-staging> port-forward svc/<service-postgres> 15432:5432   # terminal 1
+DATABASE_URL="postgresql://<user>:<password>@localhost:15432/<db>" SEED_EXTRA_CONFIRM=<db> npm run db:seed:extra   # terminal 2 (kredensial dari secret postgresql-creds)
+```
+
+Setiap target (termasuk lokal) wajib dikonfirmasi dengan `SEED_EXTRA_CONFIRM=<nama database>`. Script menolak jalan dua kali
+(pakai `SEED_EXTRA_FORCE=1` untuk sengaja menambah lagi); `SEED_SCALE=2` menggandakan volume.
