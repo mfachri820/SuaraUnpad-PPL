@@ -213,7 +213,37 @@ export function toCategorySuggestion(prediction: TextAiPrediction): CategorySugg
   };
 }
 
+// ========================================================
+// Mode lokal (tanpa AI pihak ketiga)
+// ========================================================
+
+/**
+ * AI (IndoBERT di Streamlit + CV di HF Space) adalah layanan pihak ketiga, jadi harus dinyalakan
+ * eksplisit dengan REPORT_AI_ENABLED=true. Tanpa itu kategori ditebak dari kata kunci judul
+ * secara lokal dan foto tidak dicek CV, supaya demo bisa jalan offline.
+ */
+export function isReportAiEnabled() {
+  return process.env.REPORT_AI_ENABLED?.trim().toLowerCase() === 'true';
+}
+
+const CATEGORY_KEYWORDS: [SuggestableCategory, RegExp][] = [
+  ["POTHOLE", /\b(lubang|berlubang|bolong|amblas)/i],
+  ["CRACK", /\b(retak|retakan|pecah|patah)/i],
+  ["CORROSION", /\b(karat|berkarat|karatan|korosi)/i],
+  ["SAMPAH", /\b(sampah|kotor|limbah|tumpukan)/i]
+];
+
+/** Saran kategori dari kata kunci, urut sesuai posisi kata pertama yang cocok di teks. */
+export function keywordCategorySuggestion(text: string): CategorySuggestion {
+  const matches = CATEGORY_KEYWORDS.map(([category, pattern]) => ({ category, index: text.search(pattern) }))
+    .filter((match) => match.index >= 0)
+    .sort((a, b) => a.index - b.index)
+    .map(({ category }) => ({ category, probability: 1 }));
+  return { suggestedCategory: matches[0]?.category ?? null, matches };
+}
+
 export async function suggestReportCategory(text: string): Promise<CategorySuggestion> {
+  if (!isReportAiEnabled()) return keywordCategorySuggestion(text);
   return toCategorySuggestion(await predictReportLabels(text));
 }
 
@@ -257,8 +287,14 @@ export type ReportAssessment =
  * 3. Kategori = label dengan probabilitas teks tertinggi yang tidak ditolak CV.
  *    Jika semua label ditolak CV -> laporan ditolak.
  * Error dari model CV dilempar ke pemanggil.
+ * Tanpa REPORT_AI_ENABLED=true: kategori dari kata kunci judul, foto tidak dicek CV.
  */
 export async function assessReport(title: string, imageKey: string): Promise<ReportAssessment> {
+  if (!isReportAiEnabled()) {
+    const textLabels = keywordCategorySuggestion(title).matches;
+    return { decision: "accept", category: textLabels[0]?.category ?? "OTHER", evaluation: null, textLabels, cvChecks: [] };
+  }
+
   let textLabels: CategorySuggestionItem[] = [];
   try {
     textLabels = (await suggestReportCategory(title)).matches;

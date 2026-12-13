@@ -18,8 +18,6 @@ const child = spawn(process.execPath, [path.join(database.root, 'node_modules/ne
     AWS_ACCESS_KEY_ID: crypto.randomBytes(10).toString('hex'),
     AWS_SECRET_ACCESS_KEY: crypto.randomBytes(20).toString('hex'),
     STORAGE_ROOT_FOLDER: 'suara-mipa',
-    // Fixture E2E login memakai akun seeder (email + password), bukan PAuS.
-    PASSWORD_LOGIN_ENABLED: 'true',
     APP_URL: 'http://127.0.0.1:3100',
     NODE_ENV: 'production',
   },

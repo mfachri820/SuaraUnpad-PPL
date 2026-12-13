@@ -84,7 +84,7 @@ model User {
   role         Role
   isVerified   Boolean  @default(false) @map("is_verified")
   avatarUrl    String?  @map("avatar_url") @db.VarChar
-  // Nomor HP diisi pengguna sendiri (PAuS tidak menyediakannya); hanya terlihat oleh admin
+  // Nomor HP diisi pengguna sendiri; hanya terlihat oleh admin
   // untuk menghubungi pelapor. Disimpan ternormalisasi: 62xxxxxxxxxx.
   phone        String?  @db.VarChar(20)
   createdAt    DateTime @default(now()) @map("created_at")
@@ -131,7 +131,7 @@ model LecturerProfile {
   id         String @id @default(uuid()) @db.Uuid
   userId     String @unique @map("user_id") @db.Uuid
   fullName   String @map("full_name") @db.VarChar
-  employeeId String? @unique @map("employee_id") @db.VarChar // NIP; kosong untuk dosen yang dibuat otomatis dari PAuS
+  employeeId String? @unique @map("employee_id") @db.VarChar // NIP, boleh kosong
   faculty    String @db.VarChar
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)

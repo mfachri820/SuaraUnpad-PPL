@@ -21,11 +21,11 @@ services:
       timeout: 5s
       retries: 20
 
-  # S3-compatible storage lokal, meniru MinIO platform Unpad.
+  # S3-compatible storage lokal, meniru MinIO platform Unpad. Image resmi MinIO (quay.io/minio,
+  # minio/minio) sudah tidak bisa di-pull publik; ini build MinIO versi yang sama dari arsip Bitnami.
   minio:
-    image: quay.io/minio/minio:RELEASE.2025-04-22T22-12-26Z
+    image: bitnamilegacy/minio:2025.4.22
     container_name: suara-mipa-minio
-    command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: ${AWS_ACCESS_KEY_ID:-minioadmin}
       MINIO_ROOT_PASSWORD: ${AWS_SECRET_ACCESS_KEY:-minioadmin}
@@ -33,26 +33,30 @@ services:
       - "127.0.0.1:9000:9000"
       - "127.0.0.1:9001:9001"
     volumes:
-      - miniodata:/data
+      - miniodata:/bitnami/minio/data
     healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
+      test: ["CMD", "curl", "-fsS", "http://localhost:9000/minio/health/live"]
       interval: 5s
       timeout: 5s
       retries: 20
 
   # Buat bucket PRIVAT (sama seperti platform: gambar dibuka lewat temporary URL).
+  # Coba ulang: image Bitnami me-restart MinIO sekali setelah setup awal.
   minio-init:
-    image: quay.io/minio/mc:RELEASE.2025-04-16T18-13-26Z
+    image: bitnamilegacy/minio-client:2025.4.16
     depends_on:
       minio:
         condition: service_healthy
     entrypoint: >
       /bin/sh -c "
+      for i in $$(seq 1 30); do mc alias set local http://minio:9000 $${MINIO_USER} $${MINIO_PASSWORD} >/dev/null 2>&1 && break; sleep 1; done &&
       mc alias set local http://minio:9000 $${MINIO_USER} $${MINIO_PASSWORD} &&
       mc mb --ignore-existing local/$${BUCKET} &&
       mc anonymous set none local/$${BUCKET}
       "
     environment:
+      # Image berjalan sebagai user non-root; konfigurasi mc ditulis ke /tmp.
+      HOME: /tmp
       MINIO_USER: ${AWS_ACCESS_KEY_ID:-minioadmin}
       MINIO_PASSWORD: ${AWS_SECRET_ACCESS_KEY:-minioadmin}
       BUCKET: ${AWS_BUCKET:-suara-mipa}

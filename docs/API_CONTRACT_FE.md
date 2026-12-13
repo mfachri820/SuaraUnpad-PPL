@@ -23,7 +23,7 @@
 ## 1. Konvensi umum
 
 ### Auth
-Tidak berubah: header `Authorization: Bearer <token>`, token diambil dari cookie `token` (dipasang server setelah login PAuS). Semua `/api/*` wajib token **kecuali**: `/api/auth/paus/*` (redirect, callback), `/api/auth/login` (hanya aktif bila `PASSWORD_LOGIN_ENABLED=true`, untuk development), `/api/health`. Semua `/api/admin/*` hanya untuk role `ADMIN`; role lain mendapat 403.
+Tidak berubah: header `Authorization: Bearer <token>`, token diambil dari cookie `token` (dipasang FE setelah `POST /api/auth/login` dengan `{ email, password }`). Semua `/api/*` wajib token **kecuali**: `/api/auth/login` dan `/api/health`. Semua `/api/admin/*` hanya untuk role `ADMIN`; role lain mendapat 403.
 
 ### Envelope response
 ```jsonc
@@ -99,7 +99,7 @@ Satu-satunya fitur yang dihapus adalah **donasi** (poin 15); FE donasi sudah iku
 | 14 | `GET /api/health` publik: `{ status, database, version }` | - | Bisa dipakai untuk halaman status/footer versi (opsional) |
 | 15 | **Fitur donasi dihapus total.** `GET/POST /api/campaigns`, `POST /api/campaigns/:id/donate`, `PATCH /api/campaigns/:id/archive`, dan `POST /api/webhooks/midtrans` sekarang **404**. Tabel `donation_campaigns`/`transactions` dan folder upload `campaigns` juga dihapus | Halaman `/campaigns/[id]`, `CampaignCarousel`, `DonateModal`, `CampaignForm`, `DonationFetch`, dan script Snap Midtrans di `app/layout.tsx` **sudah dihapus** | Jangan menambahkan lagi UI/fetch donasi. Kirim `folder=campaigns` ke `/api/uploads` → 400 |
 | 16 | Tipe notifikasi baru **khusus admin**: `NEW_REPORT` (laporan fasilitas baru) dan `NEW_CONTENT_FLAG` (laporan konten baru). Dikirim ke semua akun `ADMIN` | Di `notif/page.tsx` keduanya jatuh ke fallback "Pemberitahuan"; klik `NEW_REPORT` mengarah ke `/profil/my-report` yang diblokir untuk admin sehingga admin dilempar ke `/admin` | Tambahkan ke union + `Record`, dan perbaiki navigasi klik (§7 "Khusus admin") |
-| 17 | **Login dosen otomatis.** Akun PAuS tanpa NPM dengan email berakhiran `@unpad.ac.id` langsung dibuatkan akun `LECTURER` (fakultas FMIPA, `employeeId`/NIP kosong) saat login pertama. Email `@mail.unpad.ac.id` atau domain lain tanpa NPM tetap ditolak `?error=not_registered`. Email `@unpad.ac.id` yang sudah dipakai akun mahasiswa → `?error=account_conflict` | Teks `not_registered` di `LoginForm.tsx` masih berbunyi "Akun dosen/staf didaftarkan oleh admin", sekarang tidak akurat | Ganti teks `not_registered` menjadi mis. "Akun PAuS tanpa NPM hanya bisa masuk dengan email dosen @unpad.ac.id." |
+| 17 | **Login hanya email + password.** PAuS (SSO) dihapus: `/api/auth/paus/*` tidak ada lagi dan tidak ada akun yang dibuat otomatis saat login. Akun berasal dari seeder | Tombol PAuS di halaman login sudah dihapus; form email + password menjadi form utama | - |
 
 Endpoint auth, laporan fasilitas (`/api/reports`), kebijakan (`/api/policies`), dan kategori **tidak berubah**. Fitur donasi (`/api/campaigns/*`, webhook Midtrans) sudah **dihapus**.
 
@@ -517,7 +517,7 @@ Mengacu ke `PLAN.md` §3–§5. Backend untuk semua poin di bawah **sudah siap**
 
 ## 11. Akun untuk testing
 
-Jalankan backend lokal (`docs/DEVELOPMENT.md`) lalu `npm run db:seed`. Password semua akun lokal: nilai `SEED_PASSWORD` di `.env`, atau password acak yang dicetak di akhir `npm run db:seed` bila kosong (login password hanya aktif bila `PASSWORD_LOGIN_ENABLED=true`). Di staging/production login lewat PAuS.
+Jalankan backend lokal (`docs/DEVELOPMENT.md`) lalu `npm run db:seed`. Password semua akun lokal: nilai `SEED_PASSWORD` di `.env`, atau password acak yang dicetak di akhir `npm run db:seed` bila kosong 
 
 | Role | Email | Catatan |
 |---|---|---|

@@ -6,6 +6,7 @@
 import type { Prisma, ReportCategory, ReportStatus } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import { seedImageKey, type SeedImageName } from "./seed-images";
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -140,14 +141,15 @@ const POLICIES = [
   { title: "Penambahan Shuttle Bus Malam", content: "Shuttle kampus diusulkan beroperasi hingga pukul 21.00 pada hari kerja." }
 ] as const;
 
-const IMAGES = [
-  "https://res.cloudinary.com/demo/image/upload/sample.jpg",
-  "https://res.cloudinary.com/demo/image/upload/cld-sample-2.jpg",
-  "https://res.cloudinary.com/demo/image/upload/cld-sample-3.jpg",
-  "https://res.cloudinary.com/demo/image/upload/cld-sample-4.jpg",
-  "https://res.cloudinary.com/demo/image/upload/cld-sample-5.jpg",
-  "https://res.cloudinary.com/demo/image/upload/samples/landscapes/architecture-signs.jpg"
-] as const;
+// Gambar contoh di MinIO lokal (prisma/seed-images.ts); foto laporan disesuaikan kategorinya.
+const REPORT_IMAGE: Record<ReportCategory, SeedImageName> = {
+  POTHOLE: "pothole",
+  CRACK: "crack",
+  CORROSION: "rust",
+  SAMPAH: "trash",
+  OTHER: "airConditioner"
+};
+const POST_IMAGES: readonly SeedImageName[] = ["campus", "parking", "trash"];
 
 // --- Generator ----------------------------------------------------------------------------
 // Semua baris dibangun di memori dengan UUID yang sudah ditentukan, lalu disimpan sekaligus
@@ -246,7 +248,7 @@ function addReport(ctx: SeedContext, rows: SeedRows) {
     description: template.description.replace("{loc}", loc),
     category,
     location: loc,
-    imageUrl: random.pick(IMAGES),
+    imageUrl: seedImageKey(REPORT_IMAGE[category]),
     status: timeline.status,
     upvoteCount: voters.length,
     createdAt: new Date(timeline.createdAt),
@@ -281,7 +283,7 @@ function addPost(ctx: SeedContext, rows: SeedRows, index: number) {
     authorId,
     title: round === 0 ? base.title : `${base.title} (${round + 1})`,
     content: base.content,
-    imageUrl: random.next() < 0.35 ? random.pick(IMAGES) : null,
+    imageUrl: random.next() < 0.35 ? seedImageKey(random.pick(POST_IMAGES)) : null,
     createdAt: new Date(createdAt)
   });
 

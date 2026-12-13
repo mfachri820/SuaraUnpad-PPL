@@ -58,7 +58,7 @@ async function main() {
     database: database.name,
     scope: ['REQ-03 Pengumuman', 'REQ-04 Moderasi pengguna/admin'],
     assumptions: ['Pengumuman boleh dikomentari sesuai implementasi saat ini.', 'Moderasi setelah publikasi, bukan persetujuan sebelum terbit.'],
-    limitations: ['Login PAuS (SSO), deployment DPSI, dan AI bukan scope; fixture login memakai PASSWORD_LOGIN_ENABLED.', 'Upload sukses ke storage S3 tidak termasuk alur E2E; validasi file diuji melalui HTTP.'],
+    limitations: ['Deployment DPSI dan AI bukan scope; fixture login memakai akun seeder (email + password).', 'Upload sukses ke storage S3 tidak termasuk alur E2E; validasi file diuji melalui HTTP.'],
     exitCodes: {},
   };
   await prepareDatabase();

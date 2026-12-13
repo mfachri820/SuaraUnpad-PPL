@@ -9,22 +9,13 @@ import Cookies from "js-cookie";
 import { toast } from "react-hot-toast";
 import { loginManual, LoginPayload } from "./AuthFetch";
 
-// Pesan untuk ?error= yang dikirim /api/auth/paus/callback dan proxy.
+// Pesan untuk ?error= yang dikirim proxy saat sesi tidak ada / habis.
 const LOGIN_ERROR_MESSAGES: Record<string, string> = {
-  paus_failed: "Gagal masuk dengan PAuS. Silakan coba lagi.",
-  paus_state: "Sesi login PAuS kedaluwarsa. Silakan coba lagi.",
-  paus_denied: "Login PAuS dibatalkan.",
-  paus_unavailable: "Login PAuS belum tersedia. Hubungi admin.",
-  paus_profile_incomplete: "Data akun PAuS tidak lengkap. Hubungi admin.",
-  not_fmipa: "Suara MIPA khusus mahasiswa FMIPA Universitas Padjadjaran.",
-  prodi_unknown: "Program studi pada NPM Anda belum dikenali sistem. Hubungi admin.",
-  not_registered: "Akun PAuS ini belum terdaftar di Suara MIPA. Akun dosen/staf didaftarkan oleh admin.",
-  account_conflict: "Email akun PAuS ini sudah dipakai akun lain. Hubungi admin.",
   unauthorized: "Silakan masuk terlebih dahulu.",
   session_expired: "Sesi Anda sudah berakhir. Silakan masuk kembali."
 };
 
-function DevPasswordLogin() {
+function PasswordLogin() {
   const { register, handleSubmit } = useForm<LoginPayload>();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const router = useRouter();
@@ -45,19 +36,12 @@ function DevPasswordLogin() {
   };
 
   return (
-    <div className="mt-8 w-full">
-      <div className="relative mb-6 w-full text-center">
-        <div className="absolute inset-0 flex items-center">
-          <div className="w-full border-t border-zinc-100"></div>
-        </div>
-        <span className="relative bg-white px-2 text-[10px] text-zinc-400 font-bold uppercase tracking-widest leading-none">
-          Login Development
-        </span>
-      </div>
+    <div className="w-full">
       <form onSubmit={handleSubmit(onLogin)} className="w-full space-y-2">
         <AuthInput
           label="Email"
-          placeholder="admin@unpad.ac.id"
+          type="email"
+          placeholder="nama@mail.unpad.ac.id"
           register={register("email", { required: true })}
         />
         <AuthInput
@@ -69,19 +53,19 @@ function DevPasswordLogin() {
         <button
           type="submit"
           disabled={isSubmitting}
-          className="w-full border border-zinc-200 text-zinc-600 hover:bg-zinc-50 hover:cursor-pointer font-bold py-3 rounded-xl transition-all disabled:opacity-50"
+          className="mt-4 w-full bg-[#ffb656] hover:bg-[#F99D26] hover:cursor-pointer text-white font-bold py-4 rounded-xl transition-all active:scale-95 disabled:opacity-50"
         >
-          {isSubmitting ? "Memproses..." : "Masuk dengan Password"}
+          {isSubmitting ? "Memproses..." : "Masuk"}
         </button>
       </form>
     </div>
   );
 }
 
-function LoginFormContent({ passwordLoginEnabled }: { passwordLoginEnabled: boolean }) {
+function LoginFormContent() {
   const searchParams = useSearchParams();
   const errorCode = searchParams.get("error");
-  const errorMessage = errorCode ? LOGIN_ERROR_MESSAGES[errorCode] ?? LOGIN_ERROR_MESSAGES.paus_failed : null;
+  const errorMessage = errorCode ? LOGIN_ERROR_MESSAGES[errorCode] ?? null : null;
 
   return (
     <main className="flex w-full my-10 max-w-sm flex-col p-8 bg-white border border-zinc-100 shadow-xl shadow-zinc-200/50 rounded-3xl">
@@ -107,24 +91,12 @@ function LoginFormContent({ passwordLoginEnabled }: { passwordLoginEnabled: bool
         </div>
       )}
 
-      <p className="text-zinc-500 text-sm mb-4">
-        Masuk memakai akun PAuS ID Universitas Padjadjaran Anda.
-      </p>
-
-      {/* Link biasa (bukan fetch): browser harus benar-benar pindah ke halaman login PAuS. */}
-      <a
-        href="/api/auth/paus/redirect"
-        className="w-full text-center bg-[#ffb656] hover:bg-[#F99D26] text-white font-bold py-4 rounded-xl transition-all active:scale-95"
-      >
-        Masuk dengan PAuS
-      </a>
-
-      {passwordLoginEnabled && <DevPasswordLogin />}
+      <PasswordLogin />
     </main>
   );
 }
 
-export default function LoginForm({ passwordLoginEnabled = false }: { passwordLoginEnabled?: boolean }) {
+export default function LoginForm() {
   return (
     <div className="flex min-h-screen items-center justify-center">
       {/* Suspense wajib ada karena kita pakai useSearchParams */}
@@ -133,7 +105,7 @@ export default function LoginForm({ passwordLoginEnabled = false }: { passwordLo
           <div className="animate-pulse w-full max-w-sm h-96 bg-slate-100 rounded-3xl"></div>
         }
       >
-        <LoginFormContent passwordLoginEnabled={passwordLoginEnabled} />
+        <LoginFormContent />
       </Suspense>
     </div>
   );

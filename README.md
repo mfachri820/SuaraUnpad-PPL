@@ -88,6 +88,33 @@ Platform ini diharapkan mampu:
 
 # 🛠️ Dokumentasi Teknis
 
+## Demo UAS lokal (tanpa layanan pihak ketiga)
+
+Semua jalan di laptop: Postgres dan MinIO lewat Docker, login email + password, gambar contoh
+disimpan di MinIO lokal, dan AI laporan diganti tebakan kata kunci lokal (`REPORT_AI_ENABLED=false`).
+
+```bash
+npm ci
+cp .env.example .env          # isi JWT_SECRET (openssl rand -base64 48) dan SEED_PASSWORD
+npm run services:up           # Postgres + MinIO + buat bucket
+npm run db:deploy             # migrasi
+npm run db:seed               # akun contoh, data contoh, upload gambar contoh ke MinIO
+npm run dev                   # http://localhost:3000
+```
+
+Akun contoh (password = `SEED_PASSWORD`, atau password acak yang dicetak `db:seed` bila kosong):
+
+| Role | Email | Bisa |
+| :--- | :--- | :--- |
+| ADMIN | `admin@unpad.ac.id` | Panel `/admin`: antrean laporan fasilitas, moderasi, pengumuman, wacana |
+| LECTURER | `dosen@unpad.ac.id` | Aspirasi, komentar, voting wacana, laporan |
+| STUDENT | `budi@mail.unpad.ac.id` (dan mahasiswa lain di `prisma/seed.ts`) | Aspirasi, komentar, voting wacana, laporan |
+| STUDENT belum verifikasi | `belumverif@mail.unpad.ac.id` | Hanya halaman `/verify-notice` |
+
+**RBAC**: role disimpan di JWT saat login. `proxy.ts` menolak `/api/admin/*` untuk non-admin (403) dan
+mengalihkan halaman (`/admin/*` hanya admin, `/report` bukan untuk admin); setiap route admin juga memeriksa
+ulang dengan `requireAdmin`, dan aksi partisipasi (posting, laporan, voting) menolak admin dengan `requireUser`.
+
 - [Development lokal (Postgres lokal, seeder, test)](docs/DEVELOPMENT.md)
 - [API contract & arahan frontend (moderasi, pengumuman)](docs/API_CONTRACT_FE.md)
 - [Setup AWS staging + CI/CD](docs/SETUP_AWS_CICD.md) (lama, sebelum pindah ke platform Unpad)
@@ -101,24 +128,21 @@ Deploy memakai pipeline bersama `unpad/devops/pipeline` (Auto DevOps). File terk
 | `.gitlab-ci.yml` | Template pipeline, URL staging/production, `DB_MIGRATE` (Prisma) |
 | `.gitlab/auto-deploy-values.yaml` | Port 3000, ingress, startup probe `/api/health`, resource, `DB_URL` dari `postgresql-creds` |
 | `.gitlab/manifests/static.yaml` | Config non-rahasia bersama (endpoint MinIO, `APP_URL`) |
-| `.gitlab/manifests/{staging,production}/config.yaml` | Client ID PAuS, redirect URI, bucket & URL publik MinIO, admin |
+| `.gitlab/manifests/{staging,production}/config.yaml` | Bucket & URL publik MinIO |
 
 Secret diisi di **Settings > CI/CD > Variables** (Masked, scope per environment):
-`K8S_SECRET_JWT_SECRET`, `K8S_SECRET_PAUS_CLIENT_SECRET`, `K8S_SECRET_AWS_ACCESS_KEY_ID`, `K8S_SECRET_AWS_SECRET_ACCESS_KEY`.
+`K8S_SECRET_JWT_SECRET`, `K8S_SECRET_AWS_ACCESS_KEY_ID`, `K8S_SECRET_AWS_SECRET_ACCESS_KEY`.
 
-**Login** memakai PAuS (SSO Unpad): tombol *Masuk dengan PAuS* → `/api/auth/paus/redirect` → PAuS →
-`/api/auth/paus/callback`. Mahasiswa FMIPA (NPM berawalan `14`) yang baru pertama login langsung dibuatkan akun; program studi
-diambil dari 2 digit kode prodi setelah `14` (lihat `lib/fmipa.ts`). Akun PAuS tanpa NPM dengan email berakhiran `@unpad.ac.id` (bukan `@mail.unpad.ac.id`) otomatis dibuatkan akun **dosen** saat login pertama; email lain tanpa NPM ditolak. Email/NPM di `ADMIN_IDENTIFIERS` otomatis menjadi admin saat login, termasuk akun yang sudah ada (role-nya dinaikkan; menghapus dari daftar tidak menurunkan role).
+**Login** memakai email + password (`POST /api/auth/login`). Akun dibuat oleh seeder; tidak ada SSO pihak ketiga.
 
 **Upload gambar** disimpan di MinIO (S3) lewat `@aws-sdk/client-s3`; URL publik dibentuk dari `AWS_URL`.
 
-**Lokal**: `docker compose up -d db minio minio-init`, salin `.env.example` ke `.env`
-(`PASSWORD_LOGIN_ENABLED=true` agar bisa login dengan akun seeder), lalu `npm run db:deploy && npm run db:seed && npm run dev`.
+**Lokal**: lihat bagian *Demo UAS lokal* di atas.
 
 **Data contoh di staging (add-only)**: `npm run db:seed:extra` (`prisma/seed-extra.ts`) hanya *menambah* akun demo dan
 data contoh (laporan fasilitas, aspirasi, komentar, wacana, suara); tidak ada data yang dihapus. Akun demo ber-email
 `@demo.suara-mipa.test`, ber-ID `DEMO-xxxx`, tanpa password dan tanpa nomor HP, jadi tidak bisa login dan tidak akan
-bentrok dengan akun PAuS asli.
+bentrok dengan akun asli.
 
 - **Lokal**: `SEED_EXTRA_CONFIRM=<nama database> npm run db:seed:extra`.
 - **Staging**: image aplikasi membawa bundle `seed/seed-extra.cjs` (dibuat `npm run db:seed:extra:bundle` saat

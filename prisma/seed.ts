@@ -4,17 +4,10 @@ import bcrypt from "bcryptjs";
 import type { FlagReason, NotificationType, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { resolveSeedScale, seedGeneratedContent } from "./seed-generated";
+import { seedImageKey, uploadSeedImages } from "./seed-images";
 
 const DAY = 24 * 60 * 60 * 1000;
 
-const IMG = {
-  campus: "https://res.cloudinary.com/demo/image/upload/samples/landscapes/architecture-signs.jpg",
-  sample: "https://res.cloudinary.com/demo/image/upload/sample.jpg",
-  sample2: "https://res.cloudinary.com/demo/image/upload/cld-sample-2.jpg",
-  sample3: "https://res.cloudinary.com/demo/image/upload/cld-sample-3.jpg",
-  sample4: "https://res.cloudinary.com/demo/image/upload/cld-sample-4.jpg",
-  sample5: "https://res.cloudinary.com/demo/image/upload/cld-sample-5.jpg"
-};
 
 type SeedAccount = {
   key: string;
@@ -139,7 +132,7 @@ async function seedContent(u: Record<string, string>) {
       authorId: u.siti,
       title: "Parkiran motor penuh",
       content: "Parkiran motor dekat Gedung Matematika selalu penuh sebelum jam 8. Bisa ditambah area parkir?",
-      imageUrl: IMG.sample3,
+      imageUrl: seedImageKey("parking"),
       createdAt: ago(2)
     }
   });
@@ -178,7 +171,7 @@ async function seedContent(u: Record<string, string>) {
       kind: "ANNOUNCEMENT",
       title: "Pemeliharaan Jaringan Kampus Sabtu Ini",
       content: "Akan ada pemeliharaan jaringan internet di seluruh gedung FMIPA pada Sabtu pukul 08.00–12.00 WIB. Mohon maaf atas ketidaknyamanannya.",
-      imageUrl: IMG.campus,
+      imageUrl: seedImageKey("campus"),
       pinnedUntil: fromNow(7),
       createdAt: ago(0, 2)
     }
@@ -267,7 +260,7 @@ async function seedContent(u: Record<string, string>) {
       description: "AC di ruang baca lantai 2 perpustakaan FMIPA tidak menyala sejak minggu lalu.",
       category: "OTHER",
       location: "Perpustakaan FMIPA Lt. 2",
-      imageUrl: IMG.sample4,
+      imageUrl: seedImageKey("airConditioner"),
       status: "IN_PROGRESS",
       upvoteCount: 2,
       createdAt: ago(5),
@@ -282,7 +275,7 @@ async function seedContent(u: Record<string, string>) {
       description: "Sampah menumpuk di belakang kantin FMIPA dan mulai menimbulkan bau.",
       category: "SAMPAH",
       location: "Belakang Kantin FMIPA",
-      imageUrl: IMG.sample2,
+      imageUrl: seedImageKey("trash"),
       status: "RESOLVED",
       createdAt: ago(9),
       verifiedAt: ago(8, 20),
@@ -297,7 +290,7 @@ async function seedContent(u: Record<string, string>) {
       description: "Ada lubang cukup dalam di jalan depan Gedung D, berbahaya untuk motor saat hujan.",
       category: "POTHOLE",
       location: "Jalan depan Gedung D",
-      imageUrl: IMG.sample2,
+      imageUrl: seedImageKey("pothole"),
       status: "SUBMITTED",
       createdAt: ago(1)
     }
@@ -332,6 +325,9 @@ async function seedContent(u: Record<string, string>) {
 }
 
 async function main() {
+  const images = await uploadSeedImages();
+  console.log(`✔ ${images} gambar contoh diunggah ke storage (MinIO)`);
+
   const credential = resolvePassword();
   const passwordHash = await bcrypt.hash(credential.value, 10);
   const ids = await upsertAccounts(passwordHash);

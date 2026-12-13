@@ -173,3 +173,21 @@ describe('POST /api/reports/classify', () => {
     expect(body.message).toMatch(/tidak tersedia/i);
   });
 });
+
+describe('POST /api/reports/classify — mode lokal tanpa AI pihak ketiga', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('memberi saran dari kata kunci tanpa memanggil AI', async () => {
+    vi.stubEnv('REPORT_AI_ENABLED', 'false');
+
+    const response = await POST(buildRequest({ text: 'Jalan berlubang dan banyak sampah' }));
+
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.data.suggestedCategory).toBe('POTHOLE');
+    expect(body.data.matches.map((m: { category: string }) => m.category)).toEqual(['POTHOLE', 'SAMPAH']);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

@@ -24,7 +24,7 @@ async function parseOrThrow<T>(res: Response, fallbackMessage: string): Promise<
   return result;
 }
 
-// Login email + password: hanya aktif untuk development lokal (PASSWORD_LOGIN_ENABLED=true).
+// Login email + password.
 export const loginManual = async (data: LoginPayload) => {
   const res = await fetch("/api/auth/login", {
     method: "POST",

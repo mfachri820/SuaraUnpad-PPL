@@ -27,6 +27,8 @@ export default defineConfig({
       AWS_ACCESS_KEY_ID: randomBytes(10).toString('hex'),
       AWS_SECRET_ACCESS_KEY: randomBytes(20).toString('hex'),
       STORAGE_ROOT_FOLDER: 'suara-mipa',
+      // Tes AI memakai fetch tiruan; mode lokal (tanpa AI) dites dengan vi.stubEnv.
+      REPORT_AI_ENABLED: 'true',
     },
   },
 });

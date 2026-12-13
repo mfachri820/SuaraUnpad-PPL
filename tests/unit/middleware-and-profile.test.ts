@@ -141,7 +141,7 @@ describe('Middleware and profile validation', () => {
     process.env.JWT_SECRET = original;
   });
 
-  it('ignores studentId on profile update because the NPM comes from PAuS', async () => {
+  it('ignores studentId on profile update because the NPM is fixed', async () => {
     await authService.updateProfile('user-1', 'STUDENT', { studentId: '140810230099', fullName: 'Nama Baru' } as never);
 
     expect(prisma.studentProfile.update).toHaveBeenCalledWith({

@@ -286,3 +286,34 @@ describe('POST /api/reports — kategori otomatis dari judul + cek foto', () => 
     expect(duration).toBeLessThan(500);
   });
 });
+
+describe('POST /api/reports — mode lokal tanpa AI pihak ketiga (REPORT_AI_ENABLED bukan "true")', () => {
+  beforeEach(() => {
+    vi.stubEnv('REPORT_AI_ENABLED', 'false');
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    ['Jalan berlubang di depan Gedung D', 'POTHOLE'],
+    ['Dinding lab retak', 'CRACK'],
+    ['Pagar besi berkarat', 'CORROSION'],
+    ['Tumpukan sampah di parkiran', 'SAMPAH'],
+    ['AC ruang kelas mati', 'OTHER']
+  ])('judul "%s" -> kategori %s tanpa memanggil AI', async (title, category) => {
+    const response = await POST(buildRequest({ ...basePayload, title }));
+
+    expect(response.status).toBe(201);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(mockedCreateReport).toHaveBeenCalledWith('user-1', expect.objectContaining({ category, imageUrl: IMAGE_KEY }));
+    const body = await response.json();
+    expect(body.data.ai).toBeNull();
+  });
+
+  it('beberapa kata kunci -> kategori dari kata yang muncul pertama', async () => {
+    await POST(buildRequest({ ...basePayload, title: 'Sampah menumpuk di jalan berlubang' }));
+    expect(mockedCreateReport).toHaveBeenCalledWith('user-1', expect.objectContaining({ category: 'SAMPAH' }));
+  });
+});

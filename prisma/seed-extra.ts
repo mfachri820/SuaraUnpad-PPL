@@ -3,8 +3,8 @@
 // aspirasi, komentar, wacana, suara) lewat generator di seed-generated.ts.
 //
 // Akun demo sengaja TIDAK bisa dipakai login dan tidak bisa bentrok dengan akun asli:
-// - email ber-domain .test (domain cadangan RFC 2606, tidak pernah dipakai PAuS),
-// - studentId berawalan "DEMO-" (bukan format NPM, jadi login PAuS tidak akan mencocokkannya),
+// - email ber-domain .test (domain cadangan RFC 2606),
+// - studentId berawalan "DEMO-" (bukan format NPM),
 // - tanpa password dan tanpa nomor HP (nomor HP fiktif bisa saja milik orang sungguhan).
 // Laporan & wacana demo memakai admin demo sendiri supaya admin asli tidak dibanjiri notifikasi.
 //
@@ -19,6 +19,7 @@ import { prisma } from "@/lib/prisma";
 import { getDatabaseUrl } from "@/lib/databaseUrl";
 import { FMIPA_FACULTY, FMIPA_MAJORS } from "@/lib/fmipa";
 import { resolveSeedScale, seedGeneratedContent } from "./seed-generated";
+import { uploadSeedImages } from "./seed-images";
 
 const DEMO_DOMAIN = "demo.suara-mipa.test";
 
@@ -120,6 +121,7 @@ async function main() {
     return;
   }
 
+  await uploadSeedImages();
   const scale = resolveSeedScale();
   const summary = await seedGeneratedContent({ adminId, memberIds: members.map((a) => a.id), studentIds }, scale);
   console.log(

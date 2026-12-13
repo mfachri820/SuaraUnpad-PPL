@@ -30,8 +30,8 @@ export default defineConfig({
       AWS_ACCESS_KEY_ID: randomBytes(10).toString('hex'),
       AWS_SECRET_ACCESS_KEY: randomBytes(20).toString('hex'),
       STORAGE_ROOT_FOLDER: 'suara-mipa',
-      // Abaikan daftar admin dari .env lokal; test yang butuh mengisinya sendiri.
-      ADMIN_IDENTIFIERS: '',
+      // Jangan memanggil AI pihak ketiga dari integration test.
+      REPORT_AI_ENABLED: 'false',
       NODE_ENV: 'test',
     },
   },

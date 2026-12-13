@@ -3,8 +3,8 @@
 
 export const FMIPA_FACULTY = 'FMIPA' as const;
 
-// NPM Unpad selalu 12 digit: 2 digit pertama = kode fakultas ("14" = FMIPA,
-// sumber: config/paus.php di prabu2026-backend), 2 digit berikutnya = kode program studi.
+// NPM Unpad selalu 12 digit: 2 digit pertama = kode fakultas ("14" = FMIPA),
+// 2 digit berikutnya = kode program studi.
 // Contoh: 140810230041 -> 14 (FMIPA) + 08 (Teknik Informatika).
 export const FMIPA_NPM_PREFIX = '14';
 

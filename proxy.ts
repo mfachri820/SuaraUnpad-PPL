@@ -6,9 +6,7 @@ import { appUrl } from "@/lib/appUrl";
 
 // Daftar endpoint API yang bisa diakses tanpa login (Kodingan BE Asli)
 const publicApiPaths = new Set([
-  "/api/auth/login", // mati kecuali PASSWORD_LOGIN_ENABLED=true (khusus development)
-  "/api/auth/paus/redirect",
-  "/api/auth/paus/callback",
+  "/api/auth/login",
   "/api/health",
 ]);
 
