@@ -239,6 +239,7 @@ model Post {
   closedById   String?   @map("closed_by_id") @db.Uuid
   createdAt    DateTime  @default(now()) @map("created_at")
   updatedAt    DateTime  @updatedAt @map("updated_at")
+  deletedAt    DateTime? @map("deleted_at")
 
   author        User           @relation("PostAuthor", fields: [authorId], references: [id], onDelete: Cascade)
   closedBy      User?          @relation("PostClosedBy", fields: [closedById], references: [id], onDelete: SetNull)

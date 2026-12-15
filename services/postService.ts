@@ -63,7 +63,7 @@ async function getUpvotedPostIds(viewerId: string | undefined, postIds: string[]
 }
 
 export function buildPostsWhere(filter: GetPostsFilter, now = new Date()): Prisma.PostWhereInput {
-  const and: Prisma.PostWhereInput[] = [];
+  const and: Prisma.PostWhereInput[] = [{ deletedAt: null }];
 
   if (filter.policyId) and.push({ policyId: filter.policyId });
   if (filter.authorId) and.push({ authorId: filter.authorId });
@@ -179,7 +179,7 @@ export const postService = {
 
   // FUNGSI GET BY ID (Melihat Detail 1 Postingan)
   async getPostById(id: string, viewerId?: string) {
-    const post = await prisma.post.findUnique({ where: { id }, include: postInclude });
+    const post = await prisma.post.findUnique({ where: { id, deletedAt: null }, include: postInclude });
     if (!post) throw notFound('Postingan tidak ditemukan');
 
     const upvoted = await getUpvotedPostIds(viewerId, [post.id]);
@@ -188,7 +188,7 @@ export const postService = {
 
   // FUNGSI UPDATE (Mengedit Postingan)
   async updatePost(id: string, userId: string, data: { title?: string; content?: string }) {
-    const existingPost = await prisma.post.findUnique({ where: { id } });
+    const existingPost = await prisma.post.findUnique({ where: { id, deletedAt: null } });
     if (!existingPost) throw notFound('Postingan tidak ditemukan');
 
     // Hanya pembuat postingan yang boleh mengedit tulisannya sendiri
@@ -211,8 +211,8 @@ export const postService = {
 
   // FUNGSI DELETE (Menghapus Postingan)
   async deletePost(id: string, userId: string, userRole: string) {
-    const existingPost = await prisma.post.findUnique({ where: { id } });
-    if (!existingPost) throw notFound('Postingan tidak ditemukan');
+    const existingPost = await prisma.post.findUnique({ where: { id, deletedAt: null } });
+    if (!existingPost) throw notFound('404 Postingan tidak ditemukan');
 
     // Yang boleh hapus hanya Author aslinya ATAU Admin (sebagai moderator)
     if (userRole !== 'ADMIN') {
@@ -224,10 +224,28 @@ export const postService = {
       }
     }
 
-    // Cascade delete akan otomatis menghapus komentar & upvote yang terkait postingan ini
-    await prisma.post.delete({ where: { id } });
+    await prisma.post.update({ where: { id, deletedAt: null }, data: { deletedAt: new Date() } });
 
     return { message: 'Postingan berhasil dihapus' };
+  },
+
+  // FUNGSI RESTORE (Mengembalikan Postingan)
+  async restorePost(id: string, userId: string, userRole: string) {
+    const existingPost = await prisma.post.findUnique({ where: { id } });
+    if (!existingPost) throw notFound('404 Postingan tidak ditemukan');
+
+    // Yang boleh restore hanya Admin
+    if (userRole !== 'ADMIN') {
+      throw forbidden('Akses ditolak. Anda tidak berhak menghapus postingan ini.');
+    }
+
+    if (existingPost.deletedAt === null) {
+      throw badRequest('Postingan ini belum dihapus, sehingga tidak dapat dikembalikan.');
+    }
+
+    await prisma.post.update({ where: { id, deletedAt: { not: null } }, data: { deletedAt: null } });
+
+    return { message: 'Postingan berhasil dikembalikan' };
   },
 
   async toggleUpvote(postId: string, userId: string) {

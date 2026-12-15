@@ -30,7 +30,7 @@ services:
       MINIO_ROOT_USER: ${AWS_ACCESS_KEY_ID:-minioadmin}
       MINIO_ROOT_PASSWORD: ${AWS_SECRET_ACCESS_KEY:-minioadmin}
     ports:
-      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:${MINIO_PORT:-9000}:9000"
       - "127.0.0.1:9001:9001"
     volumes:
       - miniodata:/bitnami/minio/data
