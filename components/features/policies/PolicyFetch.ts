@@ -29,6 +29,15 @@ export const fetchPolicyDetail = async (id: string) => {
   return result.data;
 };
 
+export const deletePolicy = async (id: string) => {
+  const res = await fetch(`/api/policies/${id}`, {
+    method: "DELETE",
+    headers: getAuthHeaders()
+  });
+  const result = await res.json();
+  if (!res.ok) throw new Error(result.message || "Gagal menghapus kebijakan");
+};
+
 export const createPolicy = async (title: string, content: string) => {
   const res = await fetch("/api/policies", {
     method: "POST",
