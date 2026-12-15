@@ -126,6 +126,29 @@ export const adminReportQuerySchema = z.object({
   category: z.enum(REPORT_CATEGORY_VALUES, { message: 'Kategori laporan tidak valid.' }).optional()
 });
 
+// uas
+const tanggal = (label: string) =>
+  z.iso.date({ message: `${label} harus berformat YYYY-MM-DD.` }).optional();
+
+const reportFilterShape = {
+  status: z.enum(REPORT_STATUSES, { message: 'Status laporan tidak valid.' }).optional(),
+  category: z.enum(REPORT_CATEGORY_VALUES, { message: 'Kategori laporan tidak valid.' }).optional(),
+  dari: tanggal('Tanggal dari'),
+  sampai: tanggal('Tanggal sampai')
+};
+
+const dariSebelumSampai = (data: { dari?: string; sampai?: string }) =>
+  !data.dari || !data.sampai || data.dari <= data.sampai;
+const dariSampaiError = { path: ['dari'], message: 'Tanggal dari tidak boleh setelah tanggal sampai.' };
+
+export const listReportsQuerySchema = paginationSchema
+  .extend(reportFilterShape)
+  .refine(dariSebelumSampai, dariSampaiError);
+
+export const exportReportsQuerySchema = z
+  .object(reportFilterShape)
+  .refine(dariSebelumSampai, dariSampaiError);
+
 export const majorSchema = z.enum(FMIPA_MAJORS, {
   message: 'Program studi tidak valid. Pilih salah satu program studi FMIPA.'
 });

@@ -1,47 +1,16 @@
-import { reportService, CreateReportPayload, GetReportsFilter } from '@/services/reportService';
+import { reportService, CreateReportPayload } from '@/services/reportService';
 import { successResponse, errorResponse } from '@/lib/apiResponse';
-import { ADMIN_READ_ONLY_MESSAGE } from '@/lib/http';
-import { ReportCategory, ReportStatus } from '@prisma/client';
+import { ADMIN_READ_ONLY_MESSAGE, parseQuery, withErrorHandling } from '@/lib/http';
+import { listReportsQuerySchema } from '@/lib/validation';
 import { uploadService } from '@/services/uploadService';
 import { uploadedKeyFrom } from '@/lib/storage';
 import { assessReport, ReportAssessment } from '@/services/reportAiService';
 
-// 1. METHOD GET: Untuk List Laporan (Public / Tidak perlu login)
-export async function GET(request: Request) {
-  try {
-    // A. Membaca Query Parameter dari URL (contoh: ?page=2&category=POTHOLE)
-    const { searchParams } = new URL(request.url);
-    
-    // B. Mengambil nilai satu per satu dan mengubah formatnya jika perlu
-    const pageParam = searchParams.get('page');
-    const limitParam = searchParams.get('limit');
-    
-    // parseInt digunakan untuk mengubah teks "2" menjadi angka matematika 2
-    const page = pageParam ? Number.parseInt(pageParam, 10) : undefined;
-    const limit = limitParam ? Number.parseInt(limitParam, 10) : undefined;
-    
-    // as ReportCategory memaksa TypeScript menganggap teks ini sebagai tipe enum Prisma
-    const category = searchParams.get('category') as ReportCategory | null;
-    const status = searchParams.get('status') as ReportStatus | null;
-
-    // C. Membungkusnya ke dalam cetakan filter yang diminta Service
-    const filter: GetReportsFilter = {
-      page: page,
-      limit: limit,
-      category: category || undefined,
-      status: status || undefined,
-    };
-
-    // D. Menyuruh Service mengambil data dari Database
-    const result = await reportService.getReports(filter);
-    
-    // E. Mengembalikan data ke Frontend
-    return successResponse(result, 'Berhasil mengambil daftar laporan', 200);
-  } catch (error: unknown) {
-    const errorMessage = error instanceof Error ? error.message : 'Terjadi kesalahan server';
-    return errorResponse(errorMessage, 500);
-  }
-}
+export const GET = withErrorHandling(async (request: Request) => {
+  const filter = parseQuery(request, listReportsQuerySchema);
+  const result = await reportService.getReports(filter);
+  return successResponse(result, 'Berhasil mengambil daftar laporan', 200);
+});
 
 // 2. METHOD POST: Untuk Membuat Laporan Baru (Wajib Login)
 export async function POST(request: Request) {

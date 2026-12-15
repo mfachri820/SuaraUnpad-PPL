@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { ReportCategory, ReportStatus } from "@prisma/client";
+import { ReportCategory, ReportStatus, type Prisma } from "@prisma/client";
 import { uploadService } from '@/services/uploadService';
 import { authorSelect, reporterContactSelect, toPublicAuthor, toReporterContact } from '@/lib/author';
 import { notifyAdmins } from '@/services/adminNotificationService';
@@ -18,9 +18,33 @@ export interface GetReportsFilter {
   limit?: number;
   category?: ReportCategory;
   status?: ReportStatus;
+  /
+  dari?: string;
+  sampai?: string;
 }
 
 const ADMIN_QUEUE_LIMIT = 100;
+
+// uas
+const DAY_MS = 24 * 60 * 60 * 1000;
+const WIB_OFFSET = "+07:00";
+
+export function createdAtRange(dari?: string, sampai?: string): Prisma.DateTimeFilter | undefined {
+  if (!dari && !sampai) return undefined;
+  return {
+    ...(dari && { gte: new Date(`${dari}T00:00:00${WIB_OFFSET}`) }),
+    ...(sampai && { lt: new Date(new Date(`${sampai}T00:00:00${WIB_OFFSET}`).getTime() + DAY_MS) })
+  };
+}
+
+export function buildReportWhere(filter: GetReportsFilter): Prisma.ReportWhereInput {
+  const createdAt = createdAtRange(filter.dari, filter.sampai);
+  return {
+    ...(filter.category && { category: filter.category }),
+    ...(filter.status && { status: filter.status }),
+    ...(createdAt && { createdAt })
+  };
+}
 
 const STAGE_ORDER: ReportStatus[] = ["SUBMITTED", "VERIFIED", "IN_PROGRESS", "RESOLVED"];
 const STAGE_FIELD = {
@@ -84,11 +108,13 @@ export const reportService = {
     const skip = (page - 1) * limit; // Rumus melewati data
 
     // Setup Query Database
+    
+
+    const where = buildReportWhere(filter);
     const reports = await prisma.report.findMany({
-      where: {
-        ...(filter.category && { category: filter.category }),
-        ...(filter.status && { status: filter.status })
-      },
+      /
+
+      where,
       skip: skip,
       take: limit,
       orderBy: { createdAt: "desc" }, // Urutkan dari yang terbaru
@@ -100,12 +126,8 @@ export const reportService = {
     });
 
     // Hitung total data untuk info Pagination di Frontend
-    const totalItems = await prisma.report.count({
-      where: {
-        ...(filter.category && { category: filter.category }),
-        ...(filter.status && { status: filter.status })
-      }
-    });
+    // uas
+    const totalItems = await prisma.report.count({ where });
 
     return {
       data: reports.map((report) => ({ ...report, author: toPublicAuthor(report.author) })),
@@ -116,6 +138,16 @@ export const reportService = {
         totalPages: Math.ceil(totalItems / limit)
       }
     };
+  },
+
+  // uas
+  async getReportsForExport(filter: GetReportsFilter) {
+    const reports = await prisma.report.findMany({
+      where: buildReportWhere(filter),
+      orderBy: { createdAt: "desc" },
+      include: { author: { select: authorSelect } }
+    });
+    return reports.map((report) => ({ ...report, author: toPublicAuthor(report.author) }));
   },
 
   async getReportById(id: string) {
