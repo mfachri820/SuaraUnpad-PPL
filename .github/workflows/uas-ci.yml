@@ -1,0 +1,33 @@
+name: UAS CI
+
+on:
+  push:
+    branches: [uas/140810230075]
+  pull_request:
+    branches: [uas-baseline]
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Generate Prisma Client
+        run: npx prisma generate
+      - name: Lint application and UAS test
+        run: npm run lint -- app components lib services proxy.ts tests/unit/admin-access.test.ts
+      - name: Test admin access
+        run: npm test -- tests/unit/admin-access.test.ts
+      - name: Build Next.js
+        run: npm run build
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+          JWT_SECRET: uas-ci-build-only-placeholder-secret-0000
